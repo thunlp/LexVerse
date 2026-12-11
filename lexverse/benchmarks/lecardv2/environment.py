@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 
 from lexverse.agents.native import NativeRunner
 from lexverse.models.trial.result import EnvironmentResult
@@ -53,24 +54,34 @@ def sort_scored_candidates(pids, scores, *, tie_break="pid_asc", top_k=None, tag
     return [(rank, int(pid), float(score), tag) for rank, (pid, score) in enumerate(ordered, 1)]
 
 
+_LUCENE_CHAR_RE = re.compile(r"[\u4e00-\u9fff]|[A-Za-z0-9]+")
+
+
 class BM25CorpusIndex:
-    def __init__(self, paths, *, document_field="qw", k1=1.2, b=0.75):
+    def __init__(self, paths, *, document_field="qw", k1=1.2, b=0.75, tokenizer="jieba"):
         import jieba
 
+        if tokenizer not in {"jieba", "lucene_char"}:
+            raise ValueError(f"unsupported BM25 tokenizer: {tokenizer!r}")
         self.paths = paths
         self.document_field = document_field
         self.k1, self.b = float(k1), float(b)
+        self.tokenizer = tokenizer
         self.stopwords = set(paths["stopwords"].read_text(encoding="utf-8").splitlines())
         self._jieba = jieba
         self._load_or_build()
 
     def tokenize(self, text):
-        return [t for t in self._jieba.cut(text) if t.strip() and t not in self.stopwords]
+        kept = [t for t in self._jieba.cut(text) if t.strip() and t not in self.stopwords]
+        if self.tokenizer == "lucene_char":
+            return _LUCENE_CHAR_RE.findall(" ".join(kept).lower())
+        return kept
 
     def _load_or_build(self):
         import numpy as np
 
-        csr_dir = self.paths["root"] / "baseline" / f"csr_cache_{self.document_field}"
+        cache_suffix = "" if self.tokenizer == "jieba" else f"_{self.tokenizer}"
+        csr_dir = self.paths["root"] / "baseline" / f"csr_cache_{self.document_field}{cache_suffix}"
         required = ("pids.npy", "doc_lens.npy", "offsets.npy", "doc_indices.npy", "tfs.npy", "vocab.json")
         if all((csr_dir / name).is_file() for name in required):
             self.pids = np.load(csr_dir / "pids.npy")
@@ -88,7 +99,11 @@ class BM25CorpusIndex:
                         continue
                     obj = json.loads(line)
                     pids.append(identifier(obj["id"]))
-                    tokens = obj["contents"].split()
+                    tokens = (
+                        _LUCENE_CHAR_RE.findall(obj["contents"].lower())
+                        if self.tokenizer == "lucene_char"
+                        else obj["contents"].split()
+                    )
                     doc_lens.append(len(tokens))
                     for term, tf in Counter(tokens).items():
                         d_list, tf_list = postings.setdefault(term, ([], []))
@@ -366,6 +381,7 @@ class LeCaRDv2Environment(NativeRunner):
                 self._bm25_index = BM25CorpusIndex(
                     self.paths, document_field=self.bench.get("document_field", "qw"),
                     k1=float(self.bench.get("bm25_k1", 1.2)), b=float(self.bench.get("bm25_b", 0.75)),
+                    tokenizer=self.bench.get("bm25_tokenizer", "jieba"),
                 )
 
     def _write_result(self, work_dir, qid, ranked, *, answer=None, extra_meta=None, extra_state=None, dialog_history=None):
@@ -417,6 +433,7 @@ class LeCaRDv2Environment(NativeRunner):
                     self._bm25_index = BM25CorpusIndex(
                         self.paths, document_field=self.bench.get("document_field", "qw"),
                         k1=float(self.bench.get("bm25_k1", 1.2)), b=float(self.bench.get("bm25_b", 0.75)),
+                        tokenizer=self.bench.get("bm25_tokenizer", "jieba"),
                     )
                 ranked = [
                     (r, p, s, "bm25")

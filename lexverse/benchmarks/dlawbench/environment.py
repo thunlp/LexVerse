@@ -156,6 +156,14 @@ class NativeTransport:
         return {}, response
 
 
+def _coerce_memo_text(memo) -> str:
+    if memo is None:
+        return ""
+    if isinstance(memo, str):
+        return memo
+    return json.dumps(memo, ensure_ascii=False, indent=2)
+
+
 class DLawBenchEnvironment(NativeRunner):
     name = "dlawbench_native"
 
@@ -176,9 +184,11 @@ class DLawBenchEnvironment(NativeRunner):
         session = json.loads((work_dir / "session.json").read_text())
         if session["status"] == "api_error":
             raise TrialError("DLawBench api_error; see session.json")
+        memo_raw = session.get("memo")
+        memo_text = _coerce_memo_text(memo_raw) if memo_raw is not None else None
         return EnvironmentResult(
-            status="completed", answer=session.get("memo"), dialog_history=session["log"],
-            final_state={"native_status": session["status"], "has_memo": bool(session.get("memo"))},
+            status="completed", answer=memo_text, dialog_history=session["log"],
+            final_state={"native_status": session["status"], "has_memo": bool(memo_text)},
             artifacts={name: str(work_dir / filename) for name, filename in {
                 "session": "session.json", "memo": "memo.txt", "dialog_history": "dialog_history.jsonl",
                 "native_status": "status.json", "model_calls": "model_calls.json", "stdout": "stdout.log", "stderr": "stderr.log",
@@ -215,15 +225,19 @@ def main():
         session.update(lawyer_model=settings["lawyer_name"],
                        client_model=settings["client_name"],
                        **{key: settings["metadata"][key] for key in ("case_file", "case_line", "jurisdiction")})
+        if session.get("memo") is not None and not isinstance(session.get("memo"), str):
+            session["memo"] = _coerce_memo_text(session["memo"])
         atomic_write_json(Path("session.json"), session)
-        Path("memo.txt").write_text(session.get("memo") or "", encoding="utf-8")
+        Path("memo.txt").write_text(_coerce_memo_text(session.get("memo")), encoding="utf-8")
         Path("dialog_history.jsonl").write_text(
             "".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in session["log"]), encoding="utf-8",
         )
         atomic_write_json(Path("status.json"), {"native_status": session["status"],
                                                "has_memo": bool(session.get("memo"))})
     else:
-        session = settings["session"]
+        session = dict(settings["session"])
+        if session.get("memo") is not None and not isinstance(session.get("memo"), str):
+            session["memo"] = _coerce_memo_text(session["memo"])
         result = None
         error = None
         try:
