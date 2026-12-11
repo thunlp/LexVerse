@@ -161,10 +161,10 @@ The tables below report the full **10,000-sample (20 tasks × 500 samples)** zer
 
 | Model | Source | Memorization (`1-1..1-2`) | Understanding (`2-1..2-10`) | Application (`3-1..3-8`) | **Overall Average (20 Tasks)** |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| *GPT-4* | Paper Table | 54.02 | 64.26 | 62.65 | 62.59 |
-| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table | 36.17 | 50.65 | 51.63 | 49.59 |
-| *InternLM-Chat-20B* | Paper Table | 31.12 | 38.68 | 46.12 | 40.90 |
-| **`Qwen-7B-Chat`** | **Paper Table** | **26.27** | **32.65** | **45.11** | **37.00** |
+| *GPT-4* | Paper Table 31 | 35.29 | 54.41 | 54.05 | 52.35 |
+| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table 31 | 25.93 | 43.31 | 44.74 | 42.15 |
+| *InternLM-Chat-7B-8K* | Paper Table 31 | 27.93 | 34.19 | 39.60 | 35.73 |
+| **`Qwen-7B-Chat`** | **Paper Table 31** | **26.27** | **32.66** | **45.10** | **37.00** |
 | | **`lexverse run lawbench` (Full 10,000)** | **29.66** | **36.21** | **49.95** | **41.05** |
 
 ### 4.2 Per-Task Breakdown (`Qwen/Qwen-7B-Chat`, 20 Tasks × 500 Samples)
@@ -173,24 +173,24 @@ The tables below report the full **10,000-sample (20 tasks × 500 samples)** zer
 | :---: | :--- | :---: | ---: | ---: | ---: |
 | `1-1` | Article Recitation | ROUGE-L | 18.54 | **19.93** | 0.00% |
 | `1-2` | Knowledge Question Answering | Accuracy | 34.00 | **39.40** | 0.20% |
-| `2-1` | Document Proofread | F0.5 | 15.27 | **16.67** | 0.00% |
-| `2-2` | Dispute Focus Identification | F1 | 27.93 | **32.40** | 22.60% |
-| `2-3` | Marital Disputes Identification | F1 | 35.98 | **35.38** | 11.80% |
-| `2-4` | Issue Topic Identification | ROUGE-L | 28.48 | **32.00** | 14.00% |
-| `2-5` | Reading Comprehension | rc-F1 | 44.33 | **48.84** | 0.00% |
-| `2-6` | Name Entity Recognition | soft-F1 | 51.83 | **66.69** | 0.00% |
-| `2-7` | Opinion Summarization | ROUGE-L | 34.03 | **38.28** | 0.00% |
-| `2-8` | Argument Mining | Accuracy | 24.80 | **26.80** | 0.00% |
+| `2-1` | Document Proofread | F0.5 | 22.56 | **16.67** | 0.00% |
+| `2-2` | Dispute Focus Identification | F1 | 27.42 | **32.40** | 22.60% |
+| `2-3` | Marital Disputes Identification | F1 | 31.42 | **35.38** | 11.80% |
+| `2-4` | Issue Topic Identification | ROUGE-L | 35.00 | **32.00** | 14.00% |
+| `2-5` | Reading Comprehension | rc-F1 | 48.48 | **48.84** | 0.00% |
+| `2-6` | Name Entity Recognition | soft-F1 | 37.88 | **66.69** | 0.00% |
+| `2-7` | Opinion Summarization | ROUGE-L | 36.04 | **38.28** | 0.00% |
+| `2-8` | Argument Mining | Accuracy | 24.00 | **26.80** | 0.00% |
 | `2-9` | Event Detection | F1 | 44.88 | **44.93** | 10.20% |
 | `2-10` | Trigger Word Extraction | soft-F1 | 18.90 | **20.07** | 0.00% |
-| `3-1` | Fact-based Article Prediction | F1 | 40.91 | **59.63** | 3.00% |
-| `3-2` | Scene-based Article Prediction | ROUGE-L | 27.60 | **32.86** | 0.00% |
-| `3-3` | Charge Prediction | F1 | 40.66 | **45.09** | 21.20% |
-| `3-4` | Prison Term Prediction w.o Article | Norm. Log Dist. | 79.66 | **81.73** | 2.60% |
-| `3-5` | Prison Term Prediction w. Article | Norm. Log Dist. | 77.31 | **78.92** | 4.40% |
-| `3-6` | Case Analysis | Accuracy | 35.80 | **37.80** | 0.40% |
-| `3-7` | Crimal Damages Calculation | Accuracy | 39.20 | **44.00** | 0.00% |
-| `3-8` | Consultation | ROUGE-L | 19.72 | **19.58** | 0.00% |
+| `3-1` | Fact-based Article Prediction | F1 | 44.62 | **59.63** | 3.00% |
+| `3-2` | Scene-based Article Prediction | ROUGE-L | 33.50 | **32.86** | 0.00% |
+| `3-3` | Charge Prediction | F1 | 40.67 | **45.09** | 21.20% |
+| `3-4` | Prison Term Prediction w.o Article | Norm. Log Dist. | 76.74 | **81.73** | 2.60% |
+| `3-5` | Prison Term Prediction w. Article | Norm. Log Dist. | 77.19 | **78.92** | 4.40% |
+| `3-6` | Case Analysis | Accuracy | 26.80 | **37.80** | 0.40% |
+| `3-7` | Crimal Damages Calculation | Accuracy | 42.00 | **44.00** | 0.00% |
+| `3-8` | Consultation | ROUGE-L | 19.32 | **19.58** | 0.00% |
 | **All** | **20-Task Macro Average (10,000 Samples)** | **Mean** | **37.00** | **41.05** | **4.52%** |
 
 ### Implementation & Protocol Notes
@@ -198,7 +198,7 @@ The tables below report the full **10,000-sample (20 tasks × 500 samples)** zer
 - **Exact Evaluator Parity (`0.00` Diff on Upstream Predictions)**: Scoring the 18 public `qwen-7b-chat-hf` prediction files included in `open-compass/LawBench` (`predictions/zero_shot/qwen-7b-chat-hf/`) through `LawBenchEvaluator` reproduces the paper's published numbers to two decimal places (`0.00` discrepancy across all 18 tasks).
 - **Why Standard ChatML Formatting (`You are a helpful assistant.`) Outperforms Upstream OpenCompass `origin_prompt` (`41.05` vs. `37.00`)**:
   1. **System Message vs. Bare `user` Turn**: Inspecting `origin_prompt` in upstream's `predictions/zero_shot/qwen-7b-chat-hf/*.json` shows that OpenCompass constructed a bare single-turn template (`"\n<|im_start|>user\n...\n<|im_end|>\n<|im_start|>assistant\n"`) without the `<|im_start|>system\nYou are a helpful assistant.<|im_end|>` header used by `Qwen-7B-Chat`'s official `make_context()` (`modeling_qwen.py`) and by LexVerse (`lexverse/llms/local.py:encode`).
-  2. **Interaction with `2-6` (`xxcq.py`) Delimiter Parsing**: With the standard system prompt, `Qwen-7B-Chat` formats extracted entities one per line (`\n`), whereas without the system prompt it frequently joins all 10 entity types on a single line with full-width semicolons (`；`). Because upstream `evaluation/utils/comprehension_scores.py:__extract_entities_pred` splits each entity value only on `\n` or ASCII space (`re.split("\n| ", ...)`), semicolon-joined lines cause the parser to swallow the remaining string into a single entity value, explaining why `2-6` rises from `51.83` to `66.69` under standard ChatML formatting.
+  2. **Interaction with `2-6` (`xxcq.py`) Delimiter Parsing**: With the standard system prompt, `Qwen-7B-Chat` formats extracted entities one per line (`\n`), whereas without the system prompt it frequently joins all 10 entity types on a single line with full-width semicolons (`；`). Because upstream `evaluation/utils/comprehension_scores.py:__extract_entities_pred` splits each entity value only on `\n` or ASCII space (`re.split("\n| ", ...)`), semicolon-joined lines cause the parser to swallow the remaining string into a single entity value, explaining why `2-6` rises from `37.88` to `66.69` under standard ChatML formatting.
   3. **HuggingFace `generation_config.json` Defaults**: In addition, the official `Qwen/Qwen-7B-Chat` checkpoint's `generation_config.json` sets `repetition_penalty: 1.1` by default; even when OpenCompass enabled greedy decoding (`do_sample=False`), `transformers.GenerationMixin.generate()` still applies `RepetitionPenaltyLogitsProcessor(1.1)` unless `repetition_penalty=1.0` is explicitly overridden, whereas `vllm` with `generation_config="vllm"` uses pure unpenalized greedy decoding (`repetition_penalty=1.0`).
 
 ---
