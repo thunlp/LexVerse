@@ -120,11 +120,12 @@ models:
 generation:
   timeout_sec: 600
   model_request_timeout_sec: 60
-  max_conversation_turn: 12
 agents:
 - name: native
 concurrency: 4
 ```
+
+Omit `generation.max_conversation_turn` to use the scenario-specific upstream defaults (`KQ: 15`, `LC: 10`, `CD: 20`, `DD: 15`, `CI: 50`, `CR: 35`).
 
 ### 2.3 Execution Commands
 
@@ -161,7 +162,7 @@ LexVerse runs upstream `src/run.py` and `src/Eval/bench/*/*.py` in isolated per-
 
 ## 4. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, CI: 93, CR: 69`)** evaluation of the open-source model **`Qwen/Qwen2.5-7B-Instruct`** (`Qwen2.5-it. 7B`, run locally via `vllm` on an NVIDIA A100 GPU) against the official reference numbers in Table 3 (main results) and Tables 6–9 (sub-metric breakdowns) of the J1-EVAL paper ([arXiv:2507.04037](https://arxiv.org/abs/2507.04037), all scores in `%`):
+The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, CI: 93, CR: 69`)** evaluation of the open-source model **`Qwen/Qwen2.5-7B-Instruct`** (`Qwen2.5-it. 7B`, run locally via `vllm` on an NVIDIA A100 GPU, with `gpt-4o-2024-08-06` for all environment roles, `models.summary`, and `models.verifiers[0]`, using the scenario-specific upstream turn defaults) against the official reference numbers in Table 3 (main results) and Tables 6–9 (sub-metric breakdowns) of the J1-EVAL paper ([arXiv:2507.04037](https://arxiv.org/abs/2507.04037), all scores in `%`):
 
 ### 4.1 Main Results Across All 6 Scenarios — Paper Table 3
 

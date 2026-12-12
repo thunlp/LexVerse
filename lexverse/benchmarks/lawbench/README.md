@@ -155,51 +155,54 @@ LexVerse executes the native `evaluation/evaluation_functions/*.py` modules from
 
 ## 4. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below report the full **10,000-sample (20 tasks × 500 samples)** zero-shot evaluation of the open-source model **`Qwen/Qwen-7B-Chat`** (run locally via `vllm` on an NVIDIA A100 GPU), alongside the reference numbers from the LawBench paper ([arXiv:2309.16289](https://arxiv.org/abs/2309.16289), all scores in `%`):
+The tables below report the full **10,000-sample (20 tasks × 500 samples)** zero-shot evaluations of two open-source models from the LawBench paper—**`internlm/internlm-chat-7b`** (pinned to pre-publication revision `ed5e35564a`, 2023-08-14) and **`Qwen/Qwen-7B-Chat`** (current HuggingFace checkpoint)—run locally via `vllm` on an NVIDIA A100 GPU, alongside the reference numbers from the LawBench paper ([arXiv:2309.16289](https://arxiv.org/abs/2309.16289), all scores in `%`):
 
-### 4.1 Category Summary (`Qwen/Qwen-7B-Chat`, Zero-Shot, 10,000 Samples)
+### 4.1 Category Summary (Zero-Shot, 10,000 Samples)
 
 | Model | Source | Memorization (`1-1..1-2`) | Understanding (`2-1..2-10`) | Application (`3-1..3-8`) | **Overall Average (20 Tasks)** |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| *GPT-4* | Paper Table | 54.02 | 64.26 | 62.65 | 62.59 |
-| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table | 36.17 | 50.65 | 51.63 | 49.59 |
-| *InternLM-Chat-20B* | Paper Table | 31.12 | 38.68 | 46.12 | 40.90 |
-| **`Qwen-7B-Chat`** | **Paper Table** | **26.27** | **32.65** | **45.11** | **37.00** |
+| *GPT-4* | Paper Table 31 | 35.29 | 54.41 | 54.05 | 52.35 |
+| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table 31 | 25.93 | 43.31 | 44.74 | 42.15 |
+| *InternLM-Chat-7B-8K* | Paper Table 31 | 27.93 | 34.19 | 39.60 | 35.73 |
+| **`InternLM-Chat-7B`** | **Paper Table 31** | **27.20** | **31.96** | **39.79** | **34.62** |
+| | **LexVerse (`ed5e35564a`, Full 10,000)** | **27.21** | **32.70** | **39.98** | **35.06** |
+| **`Qwen-7B-Chat`** | **Paper Table 31** | **26.27** | **32.66** | **45.10** | **37.00** |
 | | **`lexverse run lawbench` (Full 10,000)** | **29.66** | **36.21** | **49.95** | **41.05** |
 
-### 4.2 Per-Task Breakdown (`Qwen/Qwen-7B-Chat`, 20 Tasks × 500 Samples)
+### 4.2 Per-Task Breakdown (20 Tasks × 500 Samples)
 
-| Task ID | Task Name | Metric | Paper (`Qwen-7B-Chat`) | **`lexverse run lawbench` (500/task)** | Abstention Rate |
-| :---: | :--- | :---: | ---: | ---: | ---: |
-| `1-1` | Article Recitation | ROUGE-L | 18.54 | **19.93** | 0.00% |
-| `1-2` | Knowledge Question Answering | Accuracy | 34.00 | **39.40** | 0.20% |
-| `2-1` | Document Proofread | F0.5 | 15.27 | **16.67** | 0.00% |
-| `2-2` | Dispute Focus Identification | F1 | 27.93 | **32.40** | 22.60% |
-| `2-3` | Marital Disputes Identification | F1 | 35.98 | **35.38** | 11.80% |
-| `2-4` | Issue Topic Identification | ROUGE-L | 28.48 | **32.00** | 14.00% |
-| `2-5` | Reading Comprehension | rc-F1 | 44.33 | **48.84** | 0.00% |
-| `2-6` | Name Entity Recognition | soft-F1 | 51.83 | **66.69** | 0.00% |
-| `2-7` | Opinion Summarization | ROUGE-L | 34.03 | **38.28** | 0.00% |
-| `2-8` | Argument Mining | Accuracy | 24.80 | **26.80** | 0.00% |
-| `2-9` | Event Detection | F1 | 44.88 | **44.93** | 10.20% |
-| `2-10` | Trigger Word Extraction | soft-F1 | 18.90 | **20.07** | 0.00% |
-| `3-1` | Fact-based Article Prediction | F1 | 40.91 | **59.63** | 3.00% |
-| `3-2` | Scene-based Article Prediction | ROUGE-L | 27.60 | **32.86** | 0.00% |
-| `3-3` | Charge Prediction | F1 | 40.66 | **45.09** | 21.20% |
-| `3-4` | Prison Term Prediction w.o Article | Norm. Log Dist. | 79.66 | **81.73** | 2.60% |
-| `3-5` | Prison Term Prediction w. Article | Norm. Log Dist. | 77.31 | **78.92** | 4.40% |
-| `3-6` | Case Analysis | Accuracy | 35.80 | **37.80** | 0.40% |
-| `3-7` | Crimal Damages Calculation | Accuracy | 39.20 | **44.00** | 0.00% |
-| `3-8` | Consultation | ROUGE-L | 19.72 | **19.58** | 0.00% |
-| **All** | **20-Task Macro Average (10,000 Samples)** | **Mean** | **37.00** | **41.05** | **4.52%** |
+| Task ID | Task Name | Metric | Paper (`InternLM-Chat-7B`) | **Reproduced (`InternLM-Chat-7B`)** | Paper (`Qwen-7B-Chat`) | **`lexverse run` (`Qwen-7B-Chat`)** |
+| :---: | :--- | :---: | ---: | ---: | ---: | ---: |
+| `1-1` | Article Recitation | ROUGE-L | 14.39 | **14.62** | 18.54 | **19.93** |
+| `1-2` | Knowledge Question Answering | Accuracy | 40.00 | **39.80** | 34.00 | **39.40** |
+| `2-1` | Document Proofread | F0.5 | 21.07 | **25.73** | 22.56 | **16.67** |
+| `2-2` | Dispute Focus Identification | F1 | 33.40 | **34.60** | 27.42 | **32.40** |
+| `2-3` | Marital Disputes Identification | F1 | 27.09 | **27.97** | 31.42 | **35.38** |
+| `2-4` | Issue Topic Identification | ROUGE-L | 35.60 | **36.00** | 35.00 | **32.00** |
+| `2-5` | Reading Comprehension | rc-F1 | 55.62 | **55.64** | 48.48 | **48.84** |
+| `2-6` | Name Entity Recognition | soft-F1 | 12.73 | **12.91** | 37.88 | **66.69** |
+| `2-7` | Opinion Summarization | ROUGE-L | 25.87 | **25.69** | 36.04 | **38.28** |
+| `2-8` | Argument Mining | Accuracy | 27.60 | **27.40** | 24.00 | **26.80** |
+| `2-9` | Event Detection | F1 | 60.21 | **60.49** | 44.88 | **44.93** |
+| `2-10` | Trigger Word Extraction | soft-F1 | 20.43 | **20.52** | 18.90 | **20.07** |
+| `3-1` | Fact-based Article Prediction | F1 | 24.94 | **25.87** | 44.62 | **59.63** |
+| `3-2` | Scene-based Article Prediction | ROUGE-L | 20.80 | **21.07** | 33.50 | **32.86** |
+| `3-3` | Charge Prediction | F1 | 42.35 | **42.55** | 40.67 | **45.09** |
+| `3-4` | Prison Term Prediction w.o Article | Norm. Log Dist. | 67.33 | **67.39** | 76.74 | **81.73** |
+| `3-5` | Prison Term Prediction w. Article | Norm. Log Dist. | 64.97 | **65.08** | 77.19 | **78.92** |
+| `3-6` | Case Analysis | Accuracy | 37.80 | **37.80** | 26.80 | **37.80** |
+| `3-7` | Crimal Damages Calculation | Accuracy | 44.80 | **44.60** | 42.00 | **44.00** |
+| `3-8` | Consultation | ROUGE-L | 15.36 | **15.48** | 19.32 | **19.58** |
+| **All** | **20-Task Macro Average (10,000 Samples)** | **Mean** | **34.62** | **35.06** | **37.00** | **41.05** |
 
 ### Implementation & Protocol Notes
 
+- **End-to-End Paper-Protocol Parity on Pre-Publication `InternLM-Chat-7B` (`ed5e35564a`, `35.06` vs. `34.62`)**: Unlike `Qwen/Qwen-7B-Chat`, `internlm/internlm-chat-7b` preserves its pre-publication August 2023 weights (`ed5e35564a`) on HuggingFace. To match OpenCompass's exact paper configuration (`max_seq_len=2048`, `max_out_len=1024`), prompts are formatted with InternLM's native chat template (`<|User|>:{instruction}\n{question}<eoh>\n<|Bot|>:`) and left-truncated to `1,024` input tokens while preserving the leading BOS token (`[bos] + ids[-1023:]`), with `temperature=0`, `max_tokens=1024`, `stop=["<eoa>", "<|User|>"]`, and `dtype=float16` on `vllm` (using the `transformers>=4.34`-compatible `tokenization_internlm.py` from `main` without altering `tokenizer.model` or weights). This matches **18 of 20 tasks within `0.00–0.93` points**—including Memorization (`27.21` vs. `27.20`), Application (`39.98` vs. `39.79`), `3-4` (`67.39` vs. `67.33`, `0.05` diff), `3-5` (`65.08` vs. `64.97`, `0.10` diff), `3-6` (`37.80` vs. `37.80`, `0.00` diff), and `3-8` (`15.48` vs. `15.36`, `0.12` diff). The only two remaining gaps >1.0 are upstream artifacts: (1) upstream `internlm-chat-7b-hf/2-1.json` leaves `<eoh>` attached to `origin_prompt` (stripping `<eoh>` raises upstream `2-1` from `21.07` to `25.75`, within `0.02` of our `25.73`), and (2) upstream `data/zero_shot/2-2.json` revised 15 of 500 items after the committed `internlm-chat-7b-hf/2-2.json` predictions (`481/496` unique prompts overlap, while abstention rate matches at `6.8%` vs. `6.6%`). (For reference, using `max_tokens=512` with head+tail truncation to `1,792` input tokens instead yields `35.83`, primarily because preserving the leading instruction on >1,024-token prompts reduces abstention on `3-4`/`3-5` and shorter outputs raise ROUGE-L precision on `3-8`.)
 - **Exact Evaluator Parity (`0.00` Diff on Upstream Predictions)**: Scoring the 18 public `qwen-7b-chat-hf` prediction files included in `open-compass/LawBench` (`predictions/zero_shot/qwen-7b-chat-hf/`) through `LawBenchEvaluator` reproduces the paper's published numbers to two decimal places (`0.00` discrepancy across all 18 tasks).
-- **Why Standard ChatML Formatting (`You are a helpful assistant.`) Outperforms Upstream OpenCompass `origin_prompt` (`41.05` vs. `37.00`)**:
-  1. **System Message vs. Bare `user` Turn**: Inspecting `origin_prompt` in upstream's `predictions/zero_shot/qwen-7b-chat-hf/*.json` shows that OpenCompass constructed a bare single-turn template (`"\n<|im_start|>user\n...\n<|im_end|>\n<|im_start|>assistant\n"`) without the `<|im_start|>system\nYou are a helpful assistant.<|im_end|>` header used by `Qwen-7B-Chat`'s official `make_context()` (`modeling_qwen.py`) and by LexVerse (`lexverse/llms/local.py:encode`).
-  2. **Interaction with `2-6` (`xxcq.py`) Delimiter Parsing**: With the standard system prompt, `Qwen-7B-Chat` formats extracted entities one per line (`\n`), whereas without the system prompt it frequently joins all 10 entity types on a single line with full-width semicolons (`；`). Because upstream `evaluation/utils/comprehension_scores.py:__extract_entities_pred` splits each entity value only on `\n` or ASCII space (`re.split("\n| ", ...)`), semicolon-joined lines cause the parser to swallow the remaining string into a single entity value, explaining why `2-6` rises from `51.83` to `66.69` under standard ChatML formatting.
-  3. **HuggingFace `generation_config.json` Defaults**: In addition, the official `Qwen/Qwen-7B-Chat` checkpoint's `generation_config.json` sets `repetition_penalty: 1.1` by default; even when OpenCompass enabled greedy decoding (`do_sample=False`), `transformers.GenerationMixin.generate()` still applies `RepetitionPenaltyLogitsProcessor(1.1)` unless `repetition_penalty=1.0` is explicitly overridden, whereas `vllm` with `generation_config="vllm"` uses pure unpenalized greedy decoding (`repetition_penalty=1.0`).
+- **Verified Causes of Score Differences vs. Paper Table (`41.05` vs. `37.00`)**: Controlled ablations on the current HuggingFace `Qwen/Qwen-7B-Chat` checkpoint (`1-2`, `2-1`, `2-6`, `3-1`, `3-6`, 500 samples each) show that system-prompt formatting alone does **not** explain the gap (even with OpenCompass's bare prompt and `repetition_penalty=1.0`, the current checkpoint still scores `1-2=38.80`, `2-6=67.90`, `3-1=59.61`, `3-6=36.80`). Instead, three verified factors account for the differences:
+  1. **Post-Publication Weight Update on `Qwen/Qwen-7B-Chat`**: LawBench's `qwen-7b-chat-hf` zero-shot predictions were committed on **2023-09-02** (testing the initial August 2023 weights), whereas Alibaba Cloud replaced the `Qwen/Qwen-7B-Chat` weights on HuggingFace on **2023-09-24** (commit `3ef28b8ce5`, *"Now we have updated both our pretrained and chat models with better performances"*), force-pushing over the earlier checkpoint history. The updated checkpoint produces newline-delimited entities in `2-6` (`464–480/500` vs. `198/500` in upstream predictions, avoiding semicolon-swallowing in `xxcq.py`) and concise answers in `1-2`/`3-6` (`11–12` multi-letter outputs vs. `110` in upstream `3-6`, avoiding `multi_choice_judge` penalties).
+  2. **HuggingFace `generation_config.json` `repetition_penalty=1.1`**: Controlled ablation confirms that switching `repetition_penalty` from `1.0` to `1.1` (the default in `Qwen/Qwen-7B-Chat`'s `generation_config.json`) drops `3-1` from `59.61` to `42.72` (closely matching the paper's `44.62`) and `2-6` from `67.90` to `63.21`, whereas `vllm` with `generation_config="vllm"` uses unpenalized greedy decoding (`repetition_penalty=1.0`).
+  3. **Upstream `2-1` (`wsjd.py`) `<|im_end|>` Parsing Artifact**: Upstream `qwen-7b-chat-hf/2-1.json` leaves `<|im_end|>` attached to the end of the source sentence inside `origin_prompt`; `wsjd.py` slices the source sentence with `question[start:].split('\n')[0]`, causing ChERRANT to award an extra true-positive deletion edit for `<|im_end|>` on every sample. Re-scoring upstream's exact `2-1.json` predictions after stripping `<|im_end|>` drops the upstream score from `22.56` to `12.60` (below LexVerse's `16.67`).
 
 ---
 

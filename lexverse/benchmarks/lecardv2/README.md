@@ -219,8 +219,8 @@ The tables below are historical results carried over from the benchmark integrat
 
 | Mode | Model / Method | Source | `R@100` | `R@200` | `R@500` | `R@1000` |
 | :---: | :--- | :--- | ---: | ---: | ---: | ---: |
-| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.6262 | 0.6629 | 0.6949 | 0.7207 |
-| | | **`lexverse run lecardv2`** | **0.4651** | **0.5656** | **0.6779** | **0.7549** |
+| **Mode A** | **`BM25`** (`mode: bm25_retrieval`, `document_field: fact`, `bm25_tokenizer: lucene_char`, `k1=0.9, b=0.5`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.6262 | 0.6629 | 0.6949 | 0.7207 |
+| | | **`lexverse run lecardv2`** | **0.6220** | **0.6615** | **0.6966** | **0.7233** |
 | **Mode A** | **`CSHaitao/SAILER_zh`** (`mode: encoder_retrieval`) | *JUREX-4E* (EMNLP 2025 Appendix H Table 15) | 0.2834 | 0.4033 | 0.6104 | 0.7568 |
 | | | **`lexverse run lecardv2`** | **0.2822** | **0.4109** | **0.6312** | **0.7848** |
 | **Mode A** | **`hfl/chinese-bert-wwm`** (`mode: encoder_retrieval`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.1165 | 0.1526 | 0.2184 | 0.2805 |
@@ -228,5 +228,6 @@ The tables below are historical results carried over from the benchmark integrat
 
 ### Implementation & Protocol Notes
 
+- **BM25 Tokenization & Field Alignment (`document_field: fact`, `bm25_tokenizer: lucene_char`)**: Indexing full judgments (`qw`) with Jieba word tokens yields `R@100=0.4599, R@1000=0.7502` because court headers and party boilerplate dominate term weights. Indexing `fact` with stopword filtering followed by Lucene-style single-character CJK tokenization (`bm25_tokenizer: lucene_char`, matching Pyserini's default Lucene analyzer on Chinese text) aligns closely with LeCaRDv2 SIGIR 2024 Table 2 (`0.6220 / 0.6615 / 0.6966 / 0.7233` vs. `0.6262 / 0.6629 / 0.6949 / 0.7207`).
 - **Default `max_length: 512` and `document_field: fact` for Encoders**: Full Chinese criminal judgments (`qw`) begin with ~450 tokens of court headers, docket numbers, and defendant biographical records before the case facts (`fact`) appear (median start offset: token 467). Using `document_field: fact` with `max_length: 512` ensures 512-token encoders encode the actual case facts rather than truncating inside the header preamble.
 - **Zero-Gold Query Denominators**: In `label/relevence_gold.trec` (`grade >= 2`), two queries (`qid 77` and `qid 420`) have zero positive documents. `LeCaRDv2BenchmarkVerifier` reports `macro_nonempty` (798 queries) as the primary metric and simultaneously records `macro_all_zero` (800 queries) and `micro` in `summary.json`.

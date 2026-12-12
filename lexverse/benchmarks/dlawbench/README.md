@@ -140,7 +140,7 @@ The table below reports the results obtained by running `python -m lexverse run 
 | *DeepSeek-R1* (`deepseek-ai/DeepSeek-R1-0528`) | Paper Table 4 (461 Cases) | 0.671 | 0.292 | 0.482 | 0.377 | 0.166 | 0.272 | 0.842 |
 | *Olmo-3.1-32B-Instruct* (`allenai/Olmo-3.1-32B-Instruct`) | Paper Table 4 (461 Cases) | 0.486 | 0.123 | 0.304 | 0.196 | 0.054 | 0.125 | 0.618 |
 | **`CSHaitao/LegalOne-8B`** | Paper Table 4 (461 Cases) | 0.202 | 0.095 | 0.148 | 0.102 | 0.050 | 0.076 | 0.268 |
-| | **`lexverse run dlawbench`** | **0.108** | **0.110** | **0.109** | **0.057** | **0.048** | **0.052** | **0.127** |
+| | **`lexverse run dlawbench` (60 Cases)** | **0.147** | **0.084** | **0.116** | **0.097** | **0.039** | **0.068** | **0.239** |
 
 ### Client-Style Performance by Model (`Kimi-K2.6` via `lexverse run dlawbench`)
 
@@ -157,4 +157,4 @@ For the paper’s persona-level Elicitation, Resolution, and Fidelity results, s
 
 - **Public Release Subset (60 Cases vs. 461 Full Paper Corpus)**: As documented in `configs/jobs/dlawbench.yaml`, the pinned public GitHub release (`9f6325f2`) includes 60 representative cases (30 `CN` + 30 `US`, 240 total persona-case cells), whereas Table 4 of the paper aggregates over the authors' 461-case full corpus (264 `CN` + 197 `US`).
 - **Single-Judge (`gpt-5.1`) vs. 3-Judge Panel**: Our validation run uses `evaluation.mode: single` with `gpt-5.1` (the first judge in the paper's panel) and `gpt-4o-2024-08-06` as the client simulator. As analyzed in Appendix F.2 (Table 22) of the DLawBench paper, single-judge and mean/median panel aggregations exhibit a typical absolute difference of `0.035–0.040` on `Elicitation` and `Resolution`.
-- **Tool-Call Formatting in Domain-Specialized Models (`LegalOne-8B`)**: Upstream `AgentEnvironment` requires the lawyer model to emit strict JSON tool calls (`{"tool": "talk_to_client", "message": "..."}` or `{"tool": "write_memo", "content": "..."}`) and to invoke `write_memo` before exhausting the 10-turn budget. Consistent with Section 3.1 of the paper, 8B domain-specialized models frequently fail to transition from dialogue to `write_memo` on time under `P_WS` and `P_CS` (producing empty memos that are scored as `0.0` by `scripts/metrics.py`).
+- **Tool-Call Formatting in Domain-Specialized Models (`LegalOne-8B`)**: Upstream `AgentEnvironment` requires the lawyer model to emit strict JSON tool calls (`{"tool": "talk_to_client", "message": "..."}` or `{"tool": "write_memo", "content": "..."}`) and to invoke `write_memo` before exhausting the 10-turn budget. Consistent with Section 3.1 of the paper, 8B domain-specialized models frequently fail to transition from dialogue to `write_memo` on time (producing empty memos that are scored as `0.0` by `scripts/metrics.py`).
