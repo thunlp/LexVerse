@@ -39,7 +39,7 @@ Copy `configs/jobs/lawbench.yaml` to `configs/jobs/lawbench.local.yaml`:
 schema_version: '1.0'
 benchmark:
   name: lawbench
-  shot: zero_shot
+  shot: zero_shot  # Supports 'zero_shot' or 'one_shot'
   tasks:
   - id: 1-1
     limit: null
@@ -147,9 +147,9 @@ LexVerse executes the native `evaluation/evaluation_functions/*.py` modules from
 2. **Thread-Safe & Relocatable `wsjd.py` Execution (`002-wsjd-relocatable.patch`)**:
    - **Context**: Upstream `evaluation/evaluation_functions/wsjd.py` (`2-1` Document Proofread) calls `os.chdir('utils')`, writes fixed filenames (`tmp_pred.para`, `tmp_gold.para`) in the current directory, and shells out to `python3 parallel_to_m2.py`.
    - **Adaptation**: Resolves `evaluation/utils` relative to `__file__`, writes ChERRANT intermediate files inside an isolated `tempfile.TemporaryDirectory`, and invokes `sys.executable` with `cwd=utils_dir` without mutating the process working directory.
-3. **Legacy `Qwen-7B-Chat` ChatML Stop Tokens & Middle Truncation (`lexverse/llms/local.py`)**:
-   - **Context**: First-generation `Qwen-7B-Chat` uses a custom `tiktoken` vocabulary without a Jinja `chat_template`; its ChatML turn terminator `<|im_end|>` (`151645`) differs from `eos_token_id` (`<|endoftext|>` = `151643`), and a handful of long legal case documents exceed the 8,192-token context window.
-   - **Adaptation**: `LocalBackend` passes `stop_token_ids=[im_end_id, im_start_id, eod_id]` to `vllm.SamplingParams` and applies head+tail middle truncation when a prompt plus `max_tokens` exceeds `context_limit`.
+3. **Legacy `Qwen-7B-Chat` ChatML Stop Tokens (`lexverse/llms/local.py`)**:
+   - **Context**: First-generation `Qwen-7B-Chat` uses a custom `tiktoken` vocabulary without a Jinja `chat_template`; its ChatML turn terminator `<|im_end|>` (`151645`) differs from `eos_token_id` (`<|endoftext|>` = `151643`).
+   - **Adaptation**: `LocalBackend` builds legacy ChatML token sequences directly and passes `stop_token_ids=[im_end_id, im_start_id, eod_id]` to `vllm.SamplingParams`.
 
 ---
 

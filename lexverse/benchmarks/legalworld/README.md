@@ -125,20 +125,22 @@ LexVerse executes the native `Legal-world` headless pipeline (`backend/src/pipel
 
 ## 4. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below report the results obtained by running `python -m lexverse run legalworld` across 3 representative models—the open-weight **`DeepSeek-V4-Flash`** and **`Kimi-K2.5`** alongside **`GPT-5.2`** (replacing the older `GPT-4o` baseline)—compared against Table 2 of the Legal-World paper ([arXiv:2606.18728](https://arxiv.org/abs/2606.18728), all scores in `%`):
+The tables below report a **2-case pilot run (`2 cases × 2 roles = 4 full-pipeline trials` per model, cases 1–2 of the 100-case `light_case_dataset.json`)** obtained by running `python -m lexverse run legalworld` across 3 models—the open-weight **`DeepSeek-V4-Flash`** and **`Kimi-K2.5`** alongside **`GPT-5.2`**—compared alongside the full-dataset reference numbers in Table 2 of the Legal-World paper ([arXiv:2606.18728](https://arxiv.org/abs/2606.18728), all scores in `%`):
 
 ### 4.1 Overall & Role-Specific Scores (`Plaintiff` vs. `Defendant` Full Pipeline `LC -> CIA`)
 
-| Model | Source | **Overall** | **Plaintiff (`Overall`)** | Plaintiff `LC` | Plaintiff `DRAFT` | Plaintiff `CI` | Plaintiff `APPEAL_DRAFT` | Plaintiff `CIA` | **Defendant (`Overall`)** | Defendant `LC` | Defendant `DRAFT` | Defendant `CI` | Defendant `APPEAL_DRAFT` | Defendant `CIA` |
+| Model | Source / Scope | **Overall** | **Plaintiff (`Overall`)** | Plaintiff `LC` | Plaintiff `DRAFT` | Plaintiff `CI` | Plaintiff `APPEAL_DRAFT` | Plaintiff `CIA` | **Defendant (`Overall`)** | Defendant `LC` | Defendant `DRAFT` | Defendant `CI` | Defendant `APPEAL_DRAFT` | Defendant `CIA` |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| *DeepSeek-V3.2* | Paper Table 2 | 76.62 | 78.64 | 62.66 | 93.74 | 75.87 | 92.54 | 68.40 | 74.60 | 55.83 | 86.26 | 71.75 | 90.48 | 68.67 |
-| **`DeepSeek-V4-Flash`** | **`lexverse run legalworld`** | **75.85** | **77.13** | **90.00** | **86.00** | **70.00** | **91.50** | **68.33** | **74.58** | **76.67** | **74.44** | **51.67** | **95.00** | **86.67** |
-| *Kimi-K2-Thinking* | Paper Table 2 | 76.96 | 77.77 | 65.58 | 92.60 | 71.09 | 89.03 | 70.53 | 76.15 | 62.58 | 88.24 | 68.18 | 91.61 | 70.13 |
-| **`Kimi-K2.5`** | **`lexverse run legalworld`** | **71.91** | **78.50** | **53.33** | **87.50** | **71.67** | **90.25** | **83.33** | **65.33** | **81.67** | **76.11** | **28.33** | **95.00** | **76.67** |
-| *GPT-4o (Baseline)* | Paper Table 2 | 68.49 | 69.67 | 49.08 | 88.68 | 65.91 | 83.27 | 61.40 | 67.31 | 44.33 | 82.99 | 63.36 | 85.40 | 60.47 |
-| **`GPT-5.2`** | **`lexverse run legalworld`** | **74.21** | **67.72** | **73.33** | **61.50** | **75.00** | **81.08** | **55.00** | **80.71** | **91.67** | **83.61** | **66.67** | **86.67** | **86.67** |
+| *DeepSeek-V3.2* | Paper Table 2 (100 Cases) | 76.62 | 78.64 | 62.66 | 93.74 | 75.87 | 92.54 | 68.40 | 74.60 | 55.83 | 86.26 | 71.75 | 90.48 | 68.67 |
+| **`DeepSeek-V4-Flash`** | **`lexverse run` (2 Cases / 4 Trials)** | **75.85** | **77.13** | **90.00** | **86.00** | **70.00** | **91.50** | **68.33** | **74.58** | **76.67** | **74.44** | **51.67** | **95.00** | **86.67** |
+| *Kimi-K2-Thinking* | Paper Table 2 (100 Cases) | 76.96 | 77.77 | 65.58 | 92.60 | 71.09 | 89.03 | 70.53 | 76.15 | 62.58 | 88.24 | 68.18 | 91.61 | 70.13 |
+| **`Kimi-K2.5`** | **`lexverse run` (2 Cases / 4 Trials)** | **71.91** | **78.50** | **53.33** | **87.50** | **71.67** | **90.25** | **83.33** | **65.33** | **81.67** | **76.11** | **28.33** | **95.00** | **76.67** |
+| *GPT-4o (Baseline)* | Paper Table 2 (100 Cases) | 68.49 | 69.67 | 49.08 | 88.68 | 65.91 | 83.27 | 61.40 | 67.31 | 44.33 | 82.99 | 63.36 | 85.40 | 60.47 |
+| **`GPT-5.2`** | **`lexverse run` (2 Cases / 4 Trials)** | **74.21** | **67.72** | **73.33** | **61.50** | **75.00** | **81.08** | **55.00** | **80.71** | **91.67** | **83.61** | **66.67** | **86.67** | **86.67** |
 
 ### Implementation & Protocol Notes
+
+- **Pilot Scope & Model Roles**: The reference numbers above come from a 2-case end-to-end verification subset (`limit: 2` per role, 4 trials per model), not a full 100-case (200-trial) evaluation. Because the paper's environment simulator (`Qwen3.5-Plus`) has been retired, these pilot runs used `gpt-4o-2024-08-06` as the judge (`models.verifiers[0]`, vs. `Claude Sonnet 4.6` in the paper) and `DeepSeek-V4-Flash` (for the `DeepSeek-V4-Flash` and `Kimi-K2.5` runs) or `gpt-4o-2024-08-06` (for the `GPT-5.2` run) as `models.roles.simulation`. For full-dataset benchmarking, remove `limit: 2` and configure a single unified non-self simulation model.
 
 - **Cross-Stage Error Propagation (`CaseFile`)**: Because Legal-World passes a single persistent `CaseFile` across stages (`LC -> DRAFT -> CI -> SD -> APPEAL_DRAFT -> CIA`), facts elicited during `LC` directly populate the drafting context for `DRAFT`, and the first-instance judgment rendered in `SD` conditions `APPEAL_DRAFT` and `CIA`.
 - **Stage Weighting (`overall_score`)**: Upstream `backend/src/eval/eval_pipeline.py` computes `overall_score` as a point-weighted sum across the 5 lawyer-evaluated stages (`LC`, `DRAFT`, `CI`, `APPEAL_DRAFT`, and `CIA`, totaling `100.0` possible points), while `SD` records the court's first-instance decision (`coverage.SD = "not_implemented"`).

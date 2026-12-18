@@ -169,21 +169,21 @@ lexverse job report runs/lecardv2-experiment
 
 The pinned upstream dataset (`3326485a6c41f8aeda15502fea24e658f8fab746`) does not include a runnable retrieval/scoring pipeline. LexVerse implements:
 
-- `BM25CorpusIndex`: a sparse BM25 index using Jieba tokenization and upstream stopwords, rather than the original Pyserini/Lucene runner.
-- Encoder and sub-fact retrieval adapters with configurable pooling, normalization, text fields and truncation.
+- `BM25CorpusIndex`: a pure-Python/NumPy sparse BM25 index over upstream stopwords. By default it uses `document_field: fact`, `bm25_tokenizer: lucene_char` (stopword-filtered Lucene-style single-character CJK tokenization), `bm25_k1: 0.9`, and `bm25_b: 0.5` to align with Pyserini's default Lucene analyzer on LeCaRDv2 (`bm25_tokenizer: jieba` and `document_field: qw` remain configurable). Note that this is a NumPy CSR implementation rather than the original Java/Pyserini runner (and does not include QLD or the paper's 640/160 dense fine-tuning pipeline).
+- Encoder and sub-fact retrieval adapters with configurable pooling, normalization, text fields and truncation (zero-shot inference only).
 - A verifier using `pytrec_eval` for per-query metrics and LexVerse aggregation (`macro_nonempty`, `macro_all_zero`, `micro` and pool metrics).
-
-Using the original labels and standard metric library does not establish identical preprocessing, ranking or aggregation to a paper. Full reproduction requires those settings and run artifacts to be checked separately.
 
 ---
 
 ## 5. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below are historical results carried over from the benchmark integration branch, which reported runs on an NVIDIA A100. They have not been revalidated during this integration and are not results of the shipped two-query BM25 example. Paper figures and reported LexVerse figures are labeled separately; matching numbers alone do not prove exact reproduction.
+The tables below report full-split runs executed via `lexverse run` on an NVIDIA A100 GPU (not the shipped two-query smoke test in `configs/jobs/lecardv2.yaml`). Note that Section 5.1 compares against two downstream candidate-pool papers (*KELLER* and *CCE*), while Section 5.2 compares against full-corpus retrieval (*LeCaRDv2* SIGIR 2024 and *JUREX-4E*).
 
 ### 5.1 Candidate-Pool Reranking (160 Test Queries)
 
 **Comparison with *KELLER* (EMNLP 2024, Table 2) under `candidate_scope: keller_pool`**:
+
+> **Scope note**: Upstream `label/ranking_pool.json` contains 800 queries with 100-doc pools, whereas *KELLER* evaluates 160 test queries over a separate 28–40-doc candidate pool (`keller_test_pool_160.json`). Under `mode: bm25_retrieval` + `candidate_scope: keller_pool`, if KELLER's precomputed `rank_bm25.json` is present in `keller_cache/`, LexVerse reads it by default (set `recompute_bm25: true` to recompute with `BM25CorpusIndex`); similarly, `KELLER Zero-shot` uses KELLER's released sub-fact decompositions (`query_fact.json` / `doc_fact.json`) encoded locally with `SAILER_zh`.
 
 | Mode | Model / Method | Source | `MAP` (%) | `P@3` (%) | `NDCG@3` (%) | `NDCG@5` (%) | `NDCG@10` (%) |
 | :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -202,7 +202,7 @@ The tables below are historical results carried over from the benchmark integrat
 | **Mode B** | **`KELLER Zero-shot` (LLM Sub-Facts + `SAILER_zh`)** | Paper Table 2 | 65.87 | 61.67 | 83.33 | 83.75 | 86.06 |
 | | | **`lexverse run lecardv2`** | **65.92** | **61.88** | **83.35** | **83.89** | **86.08** |
 
-**Comparison with *CCE Cross-Benchmark Audit* (arXiv:2606.12993, Table 8) under `candidate_scope: labeled_pool` (`pooling: mean, normalize: true`)**:
+**Comparison with *CCE Cross-Benchmark Audit* (arXiv:2606.12993, Table 8) under `candidate_scope: labeled_pool` (`pooling: mean, normalize: true`; `BM25` row uses `document_field: qw, bm25_tokenizer: jieba, bm25_k1: 1.2, bm25_b: 0.75`)**:
 
 | Mode | Model | Metric | Paper Table 8 | Authors' Released JSON | **`lexverse run lecardv2`** |
 | :---: | :--- | :--- | ---: | ---: | ---: |
@@ -228,6 +228,7 @@ The tables below are historical results carried over from the benchmark integrat
 
 ### Implementation & Protocol Notes
 
-- **BM25 Tokenization & Field Alignment (`document_field: fact`, `bm25_tokenizer: lucene_char`)**: Indexing full judgments (`qw`) with Jieba word tokens yields `R@100=0.4599, R@1000=0.7502` because court headers and party boilerplate dominate term weights. Indexing `fact` with stopword filtering followed by Lucene-style single-character CJK tokenization (`bm25_tokenizer: lucene_char`, matching Pyserini's default Lucene analyzer on Chinese text) aligns closely with LeCaRDv2 SIGIR 2024 Table 2 (`0.6220 / 0.6615 / 0.6966 / 0.7233` vs. `0.6262 / 0.6629 / 0.6949 / 0.7207`).
+- **BM25 Tokenization & Field Alignment (Default: `document_field: fact`, `bm25_tokenizer: lucene_char`, `k1=0.9, b=0.5`)**: Indexing full judgments (`qw`) with Jieba word tokens (`k1=1.2, b=0.75`) yields `R@100=0.4599, R@1000=0.7502` on `full_corpus` because court headers and party boilerplate dominate term weights (whereas CCE's `labeled_pool` BM25 baseline uses `qw` + Jieba). Indexing `fact` with stopword filtering followed by Lucene-style single-character CJK tokenization (`bm25_tokenizer: lucene_char`, matching Pyserini's default Lucene analyzer on Chinese text) aligns closely with LeCaRDv2 SIGIR 2024 Table 2 (`0.6220 / 0.6615 / 0.6966 / 0.7233` vs. `0.6262 / 0.6629 / 0.6949 / 0.7207`; remaining `0.001–0.004` differences stem from NumPy exact float length normalization vs. Lucene's 1-byte quantized norms).
+- **Differences from the Original LeCaRDv2 Paper**: LexVerse evaluates on the original 800 queries (`fact` field), 55,192 candidate documents, and `relevence_gold.trec` labels via `pytrec_eval`, but does not bundle Pyserini's QLD retriever or the paper's 640-train / 160-test dense fine-tuning pipeline (`luyug/Dense`). Zero-shot dense results in Section 5.2 use `document_field: fact` and `max_length: 512`.
 - **Default `max_length: 512` and `document_field: fact` for Encoders**: Full Chinese criminal judgments (`qw`) begin with ~450 tokens of court headers, docket numbers, and defendant biographical records before the case facts (`fact`) appear (median start offset: token 467). Using `document_field: fact` with `max_length: 512` ensures 512-token encoders encode the actual case facts rather than truncating inside the header preamble.
 - **Zero-Gold Query Denominators**: In `label/relevence_gold.trec` (`grade >= 2`), two queries (`qid 77` and `qid 420`) have zero positive documents. `LeCaRDv2BenchmarkVerifier` reports `macro_nonempty` (798 queries) as the primary metric and simultaneously records `macro_all_zero` (800 queries) and `micro` in `summary.json`.

@@ -63,6 +63,21 @@ class LexEvalLoader:
             raise VerificationError(f"LexEval catalog must declare one {task_id}.json")
         return matches[0]
 
+    def resolve_few_shot_file(self, task_id: str, few_shot_path: Path | None) -> Path | None:
+        if few_shot_path is None:
+            return None
+        if few_shot_path.is_dir():
+            for candidate in (
+                few_shot_path / f"{task_id}_few_shot.json",
+                few_shot_path / f"{task_id}.json",
+            ):
+                if candidate.is_file():
+                    return candidate
+            raise VerificationError(
+                f"LexEval few_shot_path directory missing {task_id}_few_shot.json (or {task_id}.json) in {few_shot_path}"
+            )
+        return few_shot_path
+
     def load(
         self,
         task_id: str,
@@ -70,13 +85,14 @@ class LexEvalLoader:
         few_shot_path: Path | None = None,
     ) -> list[LexEvalSample]:
         task_file = self.task_file(task_id)
+        resolved_few_shot = self.resolve_few_shot_file(task_id, few_shot_path)
         gen = self._model_gen.model_generator(
             f_path=str(task_file),
-            is_few_shot=few_shot_path is not None,
+            is_few_shot=resolved_few_shot is not None,
             device="cpu",
             is_vllm=False,
             model_path=None,
-            few_shot_path=str(few_shot_path) if few_shot_path else None,
+            few_shot_path=str(resolved_few_shot) if resolved_few_shot else None,
         )
         instrs, inputs, answers = gen.process_prompt(task_id)
         return [
@@ -101,7 +117,12 @@ class LexEvalImporter(TaskImporter):
     def import_tasks(self, selection: TaskSelection) -> list[LexVerseTask]:
         loader = LexEvalLoader(offline=self.offline)
         tasks: list[LexVerseTask] = []
-        for task_type in selection.select_types(list(self.catalog)):
+        selected = selection.select_types(list(self.catalog))
+        if self.few_shot_path is not None and len(selected) > 1 and not self.few_shot_path.is_dir():
+            raise VerificationError(
+                "LexEval benchmark.few_shot_path must be a directory containing <task_id>_few_shot.json files when running multiple tasks"
+            )
+        for task_type in selected:
             samples = loader.load(task_type, few_shot_path=self.few_shot_path)
             samples = selection.apply(task_type, samples, sample_id=lambda sample: sample.index)
             spec = self.catalog[task_type]

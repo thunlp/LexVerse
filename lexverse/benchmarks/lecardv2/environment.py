@@ -58,7 +58,7 @@ _LUCENE_CHAR_RE = re.compile(r"[\u4e00-\u9fff]|[A-Za-z0-9]+")
 
 
 class BM25CorpusIndex:
-    def __init__(self, paths, *, document_field="qw", k1=1.2, b=0.75, tokenizer="jieba"):
+    def __init__(self, paths, *, document_field="fact", k1=0.9, b=0.5, tokenizer="lucene_char"):
         import jieba
 
         if tokenizer not in {"jieba", "lucene_char"}:
@@ -379,9 +379,9 @@ class LeCaRDv2Environment(NativeRunner):
                     self._keller_bm25_cache = json.loads(self.paths["keller_bm25"].read_text(encoding="utf-8"))
             elif self._bm25_index is None:
                 self._bm25_index = BM25CorpusIndex(
-                    self.paths, document_field=self.bench.get("document_field", "qw"),
-                    k1=float(self.bench.get("bm25_k1", 1.2)), b=float(self.bench.get("bm25_b", 0.75)),
-                    tokenizer=self.bench.get("bm25_tokenizer", "jieba"),
+                    self.paths, document_field=self.bench.get("document_field", "fact"),
+                    k1=float(self.bench.get("bm25_k1", 0.9)), b=float(self.bench.get("bm25_b", 0.5)),
+                    tokenizer=self.bench.get("bm25_tokenizer", "lucene_char"),
                 )
 
     def _write_result(self, work_dir, qid, ranked, *, answer=None, extra_meta=None, extra_state=None, dialog_history=None):
@@ -431,9 +431,9 @@ class LeCaRDv2Environment(NativeRunner):
             else:
                 if self._bm25_index is None:
                     self._bm25_index = BM25CorpusIndex(
-                        self.paths, document_field=self.bench.get("document_field", "qw"),
-                        k1=float(self.bench.get("bm25_k1", 1.2)), b=float(self.bench.get("bm25_b", 0.75)),
-                        tokenizer=self.bench.get("bm25_tokenizer", "jieba"),
+                        self.paths, document_field=self.bench.get("document_field", "fact"),
+                        k1=float(self.bench.get("bm25_k1", 0.9)), b=float(self.bench.get("bm25_b", 0.5)),
+                        tokenizer=self.bench.get("bm25_tokenizer", "lucene_char"),
                     )
                 ranked = [
                     (r, p, s, "bm25")
