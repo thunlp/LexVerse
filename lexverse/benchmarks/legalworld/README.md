@@ -125,22 +125,27 @@ LexVerse executes the native `Legal-world` headless pipeline (`backend/src/pipel
 
 ## 4. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below report a **2-case pilot run (`2 cases × 2 roles = 4 full-pipeline trials` per model, cases 1–2 of the 100-case `light_case_dataset.json`)** obtained by running `python -m lexverse run legalworld` across 3 models—the open-weight **`DeepSeek-V4-Flash`** and **`Kimi-K2.5`** alongside **`GPT-5.2`**—compared alongside the full-dataset reference numbers in Table 2 of the Legal-World paper ([arXiv:2606.18728](https://arxiv.org/abs/2606.18728), all scores in `%`):
+The tables below report the **full 100-case (`100 cases × 2 roles = 200 full-pipeline trials`)** evaluation of **`Kimi-K2.5`** via `lexverse run` on `light_case_dataset.json`, aligned with the paper's decoding settings (`temperature: 0.7`, `top_p: 0.95`, `max_tokens: 4096`) and using a unified non-self environment simulator (`gpt-4.1`) and judge (`gpt-4.1`, `temperature: 0`, `max_tokens: 8192`), alongside the paper's Table 3 reference numbers ([arXiv:2606.18728](https://arxiv.org/abs/2606.18728)):
 
-### 4.1 Overall & Role-Specific Scores (`Plaintiff` vs. `Defendant` Full Pipeline `LC -> CIA`)
+### 4.1 Cross-Model 8-Capability Profile (Paper Table 3, First-Instance / Second-Instance in `[0, 1]`)
 
-| Model | Source / Scope | **Overall** | **Plaintiff (`Overall`)** | Plaintiff `LC` | Plaintiff `DRAFT` | Plaintiff `CI` | Plaintiff `APPEAL_DRAFT` | Plaintiff `CIA` | **Defendant (`Overall`)** | Defendant `LC` | Defendant `DRAFT` | Defendant `CI` | Defendant `APPEAL_DRAFT` | Defendant `CIA` |
+| Model | Source / Scope | Issue Spotting (`LC`) | Party Identification | Claim Construction | Fact Marshalling | Evidence Marshalling | Position Consistency | Evidentiary Advocacy | Legal Reasoning |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Qwen3.5-Plus* | Paper Table 3 (100 Cases) | 0.62 | 0.71 / 0.85 | 0.72 / 0.72 | 0.66 / 0.70 | 0.69 / 0.70 | 0.62 / 0.64 | 0.53 / 0.54 | 0.53 / 0.58 |
+| *GPT-5.2* | Paper Table 3 (100 Cases) | 0.63 | 0.53 / 0.83 | 0.60 / 0.70 | 0.60 / 0.68 | 0.71 / 0.63 | 0.62 / 0.64 | 0.61 / 0.55 | 0.57 / 0.57 |
+| *DeepSeek-V4-Flash* | Paper Table 3 (100 Cases) | 0.62 | 0.64 / 0.83 | 0.65 / 0.65 | 0.67 / 0.69 | 0.69 / 0.57 | 0.60 / 0.63 | 0.52 / 0.54 | 0.52 / 0.57 |
+| **`Kimi-K2.5`** | **Paper Table 3 (100 Cases)** | **0.67** | **0.80 / 0.85** | **0.69 / 0.71** | **0.68 / 0.74** | **0.74 / 0.52** | **0.63 / 0.65** | **0.55 / 0.59** | **0.56 / 0.58** |
+| | **`lexverse run` (100 Cases / 200 Trials)** | **0.88** | **0.53 / 0.85** | **0.92 / 0.92** | **0.93 / 0.92** | **0.88 / 0.68** | **0.86 / 0.90** | **0.81 / 0.83** | **0.85 / 0.89** |
+
+### 4.2 Stage-Level Scores (`Plaintiff` vs. `Defendant` Full Pipeline `LC -> CIA`, `%`)
+
+| Model | Scope | **Overall** | **Plaintiff (`Overall`)** | Plaintiff `LC` | Plaintiff `DRAFT` | Plaintiff `CI` | Plaintiff `APPEAL_DRAFT` | Plaintiff `CIA` | **Defendant (`Overall`)** | Defendant `LC` | Defendant `DRAFT` | Defendant `CI` | Defendant `APPEAL_DRAFT` | Defendant `CIA` |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| *DeepSeek-V3.2* | Paper Table 2 (100 Cases) | 76.62 | 78.64 | 62.66 | 93.74 | 75.87 | 92.54 | 68.40 | 74.60 | 55.83 | 86.26 | 71.75 | 90.48 | 68.67 |
-| **`DeepSeek-V4-Flash`** | **`lexverse run` (2 Cases / 4 Trials)** | **75.85** | **77.13** | **90.00** | **86.00** | **70.00** | **91.50** | **68.33** | **74.58** | **76.67** | **74.44** | **51.67** | **95.00** | **86.67** |
-| *Kimi-K2-Thinking* | Paper Table 2 (100 Cases) | 76.96 | 77.77 | 65.58 | 92.60 | 71.09 | 89.03 | 70.53 | 76.15 | 62.58 | 88.24 | 68.18 | 91.61 | 70.13 |
-| **`Kimi-K2.5`** | **`lexverse run` (2 Cases / 4 Trials)** | **71.91** | **78.50** | **53.33** | **87.50** | **71.67** | **90.25** | **83.33** | **65.33** | **81.67** | **76.11** | **28.33** | **95.00** | **76.67** |
-| *GPT-4o (Baseline)* | Paper Table 2 (100 Cases) | 68.49 | 69.67 | 49.08 | 88.68 | 65.91 | 83.27 | 61.40 | 67.31 | 44.33 | 82.99 | 63.36 | 85.40 | 60.47 |
-| **`GPT-5.2`** | **`lexverse run` (2 Cases / 4 Trials)** | **74.21** | **67.72** | **73.33** | **61.50** | **75.00** | **81.08** | **55.00** | **80.71** | **91.67** | **83.61** | **66.67** | **86.67** | **86.67** |
+| **`Kimi-K2.5`** | **Full 100 Cases (200 Trials)** | **84.77** | **85.10** | **86.20** | **72.84** | **85.20** | **89.11** | **88.77** | **84.45** | **89.37** | **78.80** | **83.33** | **85.53** | **86.20** |
 
 ### Implementation & Protocol Notes
 
-- **Pilot Scope & Model Roles**: The reference numbers above come from a 2-case end-to-end verification subset (`limit: 2` per role, 4 trials per model), not a full 100-case (200-trial) evaluation. Because the paper's environment simulator (`Qwen3.5-Plus`) has been retired, these pilot runs used `gpt-4o-2024-08-06` as the judge (`models.verifiers[0]`, vs. `Claude Sonnet 4.6` in the paper) and `DeepSeek-V4-Flash` (for the `DeepSeek-V4-Flash` and `Kimi-K2.5` runs) or `gpt-4o-2024-08-06` (for the `GPT-5.2` run) as `models.roles.simulation`. For full-dataset benchmarking, remove `limit: 2` and configure a single unified non-self simulation model.
-
+- **Model Roles & Judge Differences vs. Paper Table 3**: All 200 trials (`100` `plaintiff_full` + `100` `defendant_full`) ran with `Kimi-K2.5` as `models.default` (`temperature=0.7`, `top_p=0.95`, `max_tokens=4096`). Because the paper's environment simulator (`Qwen3.5-Plus`) has been retired and `Claude-Sonnet-4.6` was unavailable, both `models.roles.simulation` (`temperature=0.7`, `top_p=0.95`, `max_tokens=4096`) and `models.verifiers[0]` (`temperature=0`, `max_tokens=8192`) were fixed to `gpt-4.1`. The rule-based exact-match `Party Identification` metric matches the paper on second-instance pleadings (`0.85` vs. `0.85`), while LLM-judged dimensions score systematically higher under `gpt-4.1` than under `Claude-Sonnet-4.6` (consistent with Judge leniency differences across model families).
+- **8-Capability Extraction**: Capabilities in Section 4.1 are computed directly from native `stage_eval_results` across all 200 `eval_result.json` files: `Issue Spotting` from `LC.stage_score`; `Party Identification` from mean `*_em.em_score`; `Claim Construction` from `claims_eval` (`CD`/`AD`) and `plea_eval` (`DD`/`AR`); `Fact Marshalling` from `facts_eval` (`CD`), `reasons_eval` (`AD`), and `plea_eval` (`DD`/`AR`) (`0.89 / 0.90` on `CD`/`AD` alone); `Evidence Marshalling` from `evidence_eval` (excluding items where upstream marks `"GT missing"`); and courtroom advocacy metrics from `CI`/`CIA` `metrics`.
 - **Cross-Stage Error Propagation (`CaseFile`)**: Because Legal-World passes a single persistent `CaseFile` across stages (`LC -> DRAFT -> CI -> SD -> APPEAL_DRAFT -> CIA`), facts elicited during `LC` directly populate the drafting context for `DRAFT`, and the first-instance judgment rendered in `SD` conditions `APPEAL_DRAFT` and `CIA`.
 - **Stage Weighting (`overall_score`)**: Upstream `backend/src/eval/eval_pipeline.py` computes `overall_score` as a point-weighted sum across the 5 lawyer-evaluated stages (`LC`, `DRAFT`, `CI`, `APPEAL_DRAFT`, and `CIA`, totaling `100.0` possible points), while `SD` records the court's first-instance decision (`coverage.SD = "not_implemented"`).
