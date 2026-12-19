@@ -509,7 +509,7 @@ async def verify_job(job, configs, plugin, bundle, runtimes):
                         }
                     for field in ('artifacts', 'execution_artifacts'):
                         record[field] = {name: str((directory / path).resolve()) for name, path in record.get(field, {}).items()}
-                    verification_record = record.get('verifier_result') or {}
+                    verification_record = dict(record.get('verifier_result') or {})
                     if verification_record.get('artifacts'):
                         verification_record['artifacts'] = {name: str((directory / path).resolve())
                                                    for name, path in verification_record['artifacts'].items()}

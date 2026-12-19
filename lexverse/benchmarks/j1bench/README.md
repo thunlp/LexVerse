@@ -120,11 +120,12 @@ models:
 generation:
   timeout_sec: 600
   model_request_timeout_sec: 60
-  max_conversation_turn: 12
 agents:
 - name: native
 concurrency: 4
 ```
+
+Omit `generation.max_conversation_turn` to use the scenario-specific upstream defaults (`KQ: 15`, `LC: 10`, `CD: 20`, `DD: 15`, `CI: 50`, `CR: 35`).
 
 ### 2.3 Execution Commands
 
@@ -161,7 +162,7 @@ LexVerse runs upstream `src/run.py` and `src/Eval/bench/*/*.py` in isolated per-
 
 ## 4. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, CI: 93, CR: 69`)** evaluation of the open-source model **`Qwen/Qwen2.5-7B-Instruct`** (`Qwen2.5-it. 7B`, run locally via `vllm` on an NVIDIA A100 GPU) against the official reference numbers in Table 3 (main results) and Tables 6–9 (sub-metric breakdowns) of the J1-EVAL paper ([arXiv:2507.04037](https://arxiv.org/abs/2507.04037), all scores in `%`):
+The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, CI: 93, CR: 69`)** evaluation of the open-source model **`Qwen/Qwen2.5-7B-Instruct`** (`Qwen2.5-it. 7B`, run locally via `vllm` on an NVIDIA A100 GPU, with `gpt-4o-2024-08-06` for all environment roles, `models.summary`, and `models.verifiers[0]`, using the scenario-specific upstream turn defaults) against the official reference numbers in Table 3 (main results) and Tables 6–9 (sub-metric breakdowns) of the J1-EVAL paper ([arXiv:2507.04037](https://arxiv.org/abs/2507.04037), all scores in `%`):
 
 ### 4.1 Main Results Across All 6 Scenarios — Paper Table 3
 
@@ -182,8 +183,8 @@ The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, C
 
 | Model | Source | `CD` `PLA` | `CD` `DEF` | `CD` `CLA` | `CD` `EVI` | `CD` `FAC` (`F&R`) | `DD` `RES` | `DD` `DEF` | `DD` `EVI` | `CR` `SEN` (`↓`) | `CR` `FINE` (`↓`) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| *GPT-4o* | Paper Tables 6/7/9 | 92.7 | 96.3 | 97.3 | 77.7 | 85.3 | 92.5 | 86.6 | 75.3 | 36.4 | 40.6 |
-| *Qwen3-32B* | Paper Tables 6/7/9 | 74.0 | 94.3 | 98.5 | 76.0 | 79.4 | 73.4 | 79.3 | 37.7 | 59.5 | 57.1 |
+| *GPT-4o* | Paper Tables 6/7/9 | 92.7 | 96.3 | 97.3 | 77.7 | 85.3 | 92.5 | 86.6 | 75.3 | 38.5 | 38.5 |
+| *Qwen3-32B* | Paper Tables 6/7/9 | 74.0 | 94.3 | 98.5 | 76.0 | 79.4 | 73.4 | 79.3 | 37.7 | 60.4 | 56.3 |
 | **`Qwen2.5-it. 7B`** | **Paper Tables 6/7/9** | **84.2** | **94.1** | **91.8** | **52.3** | **84.7** | **69.3** | **73.6** | **36.3** | **56.0** | **53.0** |
 | | **Upstream Repo (`qwen2.5-7B_final.json`)** | **84.2** | **94.1** | **91.8** | **52.3** | **84.7** | **69.2** | **73.5** | **36.3** | **40.3** | **36.1** |
 | | **`lexverse run j1bench` (Full 508)** | **88.1** | **93.4** | **95.8** | **64.2** | **86.6** | **77.9** | **72.0** | **40.8** | **20.5** | **21.4** |
@@ -193,4 +194,5 @@ The tables below compare the full **508-case (`KQ: 98, LC: 62, CD: 93, DD: 93, C
 - **Why `CI` and `CR` Scores in `src/Eval/final_result/` and `lexverse run` Are Higher Than Paper Table 3**:
   1. **Rule-Based Evaluator in the Public Repository vs. LLM-Checklist Evaluator in the Paper**: The upstream GitHub repository (`commit 61a6ea55`) includes the authors' own pre-computed evaluation outputs under `src/Eval/final_result/{KQ,LC,CD,DD,CI,CR}/qwen2.5-7B_final.json`. While `KQ`, `LC`, `CD`, and `DD` in `qwen2.5-7B_final.json` are identical to Paper Table 3 (`67.2, 54.9, 52.6, 31.3, 89.5, 81.4, 47.1, 59.7`), the authors' own `qwen2.5-7B_final.json` for `CI` (`COM=21.2, VER=11.6, REA=21.0, LAW=8.5`) and `CR` (`COM=16.0, CRI=66.7, VER=38.2, REA=48.7, LAW=33.4`) already match our `lexverse run` numbers (`CR` `PFS=16.4, LAW=35.6`) much more closely than Paper Table 3. This is because the paper (Appendix D.3) used an LLM-as-Judge procedural checklist (`UNI = 40.9%` on `CI` and `69.6%` on `CR` in `qwen2.5-7B_final.json`), whereas the open-sourced `src/Eval/bench/CI/CI.py` and `CR/CR.py` scripts replace the LLM checklist with a rule-based substring matcher (`get_PFS`) that sets `UNI = 1` whenever the judge speaks at least once without merging all stage headers into a single turn.
   2. **Mixed-Party Profile Fix (`006-ci-mixed-parties.patch`)**: In the unpatched upstream `src/agents/plaintiff_CI.py` and `defendant_CI.py`, 30 of the 93 `CI` cases (where one or both parties are companies rather than natural persons) had mismatched placeholder keys (`{plaintiff_person_name}` vs. `{plaintiff_name}`), leaving party identity fields blank in the agent system prompts. With `006-ci-mixed-parties.patch` fixing those 30 cases, `CI` trial completion and judgment scores improve from `21.2 / 11.6 / 21.0` to `30.0 / 22.3 / 28.7`.
+- **Environment & Evaluator Model Alignment (`gpt-4o-2024-08-06`)**: While the paper reports `gpt-4o-2024-11-20` for environment roles, upstream `utils_func.py` hardcodes `gpt-4o-2024-08-06` for scoring; our full 508-case run uniformly uses `gpt-4o-2024-08-06` across all environment roles, `models.summary`, and `models.verifiers[0]`.
 - **Single-Type Cases & Law-Topic Matching in `KQ` and `LC`**: In upstream `src/Eval/bench/KQ/KQ.py` and `LC/LC.py`, cases whose `topic_list` contains only non-binary topics (such as `KQ-1`) or only binary topics (such as `LC-1`) record `0` for the absent question type (`total_binary_scores == 0` or `total_nonbinary_scores == 0`), which is averaged into `get_final_score()`. In addition, the open-sourced `KQ.py` checks `if type == 'ended_long_law':` whereas `J1-Eval_KQ.jsonl` labels statutory questions as `'open-ended_law'`, causing statutory sub-questions in `KQ` to be skipped by the open-source evaluator (explaining `KQ` `I-2 = 40.5%` vs. `54.9%`, while `KQ` `I-1 = 66.5%` vs. `67.2%` and `LC` `I-1 = 53.1%` vs. `52.6%` match within `0.7` points).

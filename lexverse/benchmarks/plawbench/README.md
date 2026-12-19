@@ -141,7 +141,7 @@ The table below compares the scores obtained directly by running `python -m lexv
 
 ### Implementation & Protocol Notes
 
-- **Judge Model Selection (`gpt-5.2`)**: Because upstream `prompt_zh.py` leaves `call_llm_api()` unimplemented, the judge model must be configured via `models.verifiers[0]`. Using `gpt-5.2` as the rubric evaluator over all **280 public items** (`250` `case_analysis` + `18` `legal_consultation` + `12` `document_generation`) reproduces the paper's overall and sub-dimension scores closely (`52.34` vs. `50.53` overall for `Qwen3-4B-Instruct-2507`, and `45.10` vs. `44.80` overall for `Qwen3-4B-Thinking-2507`, preserving the overall ranking of the two models).
+- **Public Release Scope (280 vs. 850 Items) & Judge Model (`gpt-5.2`)**: The paper evaluates 850 items (`60` consultation, `750` case analysis, `40` drafting) using `Gemini-3.0-Pro-Preview` as judge, whereas the public GitHub repository releases **280 items** (`250` `case_analysis` + `18` `legal_consultation` + `12` `document_generation`) and leaves `call_llm_api()` unimplemented in `prompt_zh.py`. Because `Gemini-3.0-Pro-Preview` has been retired, our full public-set run configures `gpt-5.2` via `models.verifiers[0]`, reproducing the paper's overall scores and ranking closely (`52.34` vs. `50.53` for `Qwen3-4B-Instruct-2507`, and `45.10` vs. `44.80` for `Qwen3-4B-Thinking-2507`).
 - **Public Consultation Split (`public_legal_consultation_18.json`)**: Upstream `prompt_generate.py` assigns `level = "mid"` to the first 50 items and `"hard"` thereafter; because the public repository releases 18 consultation items, all 18 items use the `legal_consultation_mid` prompt (10–25 questions).
 
 ---

@@ -169,25 +169,25 @@ lexverse job report runs/lecardv2-experiment
 
 The pinned upstream dataset (`3326485a6c41f8aeda15502fea24e658f8fab746`) does not include a runnable retrieval/scoring pipeline. LexVerse implements:
 
-- `BM25CorpusIndex`: a sparse BM25 index using Jieba tokenization and upstream stopwords, rather than the original Pyserini/Lucene runner.
-- Encoder and sub-fact retrieval adapters with configurable pooling, normalization, text fields and truncation.
+- `BM25CorpusIndex` (`bm25_backend: numpy`, default) and `PyseriniCorpusIndex` (`bm25_backend: pyserini`, optional; requires `pyserini` + JDK 11+/21): sparse lexical retrieval over upstream stopwords. Neither the LeCaRDv2 paper nor its public GitHub repository explicitly specifies whether the original BM25/QLD index uses the candidate `fact` or full-text `qw` field; LexVerse defaults to `document_field: fact`, `bm25_tokenizer: lucene_char`, `bm25_k1: 0.9`, and `bm25_b: 0.5` because empirical testing shows this setting reproduces the paper's Table 2 figures much more closely than `qw` (`bm25_tokenizer: jieba` and `document_field: qw` remain configurable). Setting `bm25_backend: pyserini` runs Pyserini's native `LuceneSearcher` (supporting both `bm25_scoring: bm25` and `bm25_scoring: qld` with `qld_mu: 1000`), while `bm25_backend: numpy` provides a zero-Java pure-Python fallback.
+- Encoder and sub-fact retrieval adapters with configurable pooling, normalization, text fields and truncation (zero-shot inference only).
 - A verifier using `pytrec_eval` for per-query metrics and LexVerse aggregation (`macro_nonempty`, `macro_all_zero`, `micro` and pool metrics).
-
-Using the original labels and standard metric library does not establish identical preprocessing, ranking or aggregation to a paper. Full reproduction requires those settings and run artifacts to be checked separately.
 
 ---
 
 ## 5. Reference Results (`lexverse run`) & Implementation Notes
 
-The tables below are historical results carried over from the benchmark integration branch, which reported runs on an NVIDIA A100. They have not been revalidated during this integration and are not results of the shipped two-query BM25 example. Paper figures and reported LexVerse figures are labeled separately; matching numbers alone do not prove exact reproduction.
+The tables below report full-split runs executed via `lexverse run` on an NVIDIA A100 GPU (not the shipped two-query smoke test in `configs/jobs/lecardv2.yaml`). Note that Section 5.1 compares against two downstream candidate-pool papers (*KELLER* and *CCE*), while Section 5.2 compares against full-corpus retrieval (*LeCaRDv2* SIGIR 2024 and *JUREX-4E*).
 
 ### 5.1 Candidate-Pool Reranking (160 Test Queries)
 
-**Comparison with *KELLER* (EMNLP 2024, Table 2) under `candidate_scope: keller_pool`**:
+**Comparison with *KELLER* (EMNLP 2024, Table 1 for BM25 & Table 2 for zero-shot baselines) under `candidate_scope: keller_pool`**:
+
+> **Scope note**: Upstream `label/ranking_pool.json` contains 800 queries with 100-doc pools, whereas *KELLER* evaluates 160 test queries over a separate 28–40-doc candidate pool (`keller_test_pool_160.json`). Under `mode: bm25_retrieval` + `candidate_scope: keller_pool`, if KELLER's precomputed `rank_bm25.json` is present in `keller_cache/`, LexVerse reads it by default (set `recompute_bm25: true` to recompute with `BM25CorpusIndex`); similarly, `KELLER Zero-shot` uses KELLER's released sub-fact decompositions (`query_fact.json` / `doc_fact.json`) encoded locally with `SAILER_zh`.
 
 | Mode | Model / Method | Source | `MAP` (%) | `P@3` (%) | `NDCG@3` (%) | `NDCG@5` (%) | `NDCG@10` (%) |
 | :---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | Paper Table 2 | 55.20 | 48.75 | 72.11 | 72.51 | 74.47 |
+| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | Paper Table 1 / Official `rank_bm25.json`* | 55.20 | 48.75 | 72.11 | 72.51 | 74.47* |
 | | | **`lexverse run lecardv2`** | **55.20** | **48.75** | **72.11** | **72.51** | **74.47** |
 | **Mode A** | **`CSHaitao/SAILER_zh`** (`mode: encoder_retrieval`) | Paper Table 2 | 62.80 | 55.00 | 79.38 | 81.17 | 83.83 |
 | | | **`lexverse run lecardv2`** | **62.80** | **55.00** | **79.38** | **81.15** | **83.82** |
@@ -202,12 +202,14 @@ The tables below are historical results carried over from the benchmark integrat
 | **Mode B** | **`KELLER Zero-shot` (LLM Sub-Facts + `SAILER_zh`)** | Paper Table 2 | 65.87 | 61.67 | 83.33 | 83.75 | 86.06 |
 | | | **`lexverse run lecardv2`** | **65.92** | **61.88** | **83.35** | **83.89** | **86.08** |
 
-**Comparison with *CCE Cross-Benchmark Audit* (arXiv:2606.12993, Table 8) under `candidate_scope: labeled_pool` (`pooling: mean, normalize: true`)**:
+\* Recomputed via `pytrec_eval` directly from KELLER's released `rank_bm25.json` (`55.20 / 48.75 / 72.11 / 72.51 / 74.47`); KELLER Table 1 prints `79.85` for `NDCG@10` while matching the first four metrics identically.
+
+**Comparison with *CCE Cross-Benchmark Audit* (arXiv:2606.12993, Table 8) under `candidate_scope: labeled_pool` (`pooling: mean, normalize: true`; `BM25` row uses `document_field: qw, bm25_tokenizer: jieba, bm25_k1: 1.2, bm25_b: 0.75`)**:
 
 | Mode | Model | Metric | Paper Table 8 | Authors' Released JSON | **`lexverse run lecardv2`** |
 | :---: | :--- | :--- | ---: | ---: | ---: |
-| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | Standard `ndcg_at_10` | `0.7453` | — | **`0.7479`** |
-| | | Charge-Stratified `ndcg_at_10` | `0.7440` | — | **`0.7456`** |
+| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | Standard `ndcg_at_10` | `0.7423` | — | **`0.7479`** |
+| | | Charge-Stratified `ndcg_at_10` | `0.7418` | — | **`0.7456`** |
 | **Mode A** | **`CSHaitao/SAILER_zh`** | Standard `ndcg_at_10` | `0.7924` | `0.7924109977064477` | **`0.7924109977064477`** |
 | | | Charge-Stratified `ndcg_at_10` | `0.8044` | `0.8044112285048912` | **`0.8044112285048913`** |
 | **Mode A** | **`hfl/chinese-roberta-wwm-ext`** | Standard `ndcg_at_10` | `0.7909` | `0.7909082647140177` | **`0.7909082647140177`** |
@@ -219,8 +221,11 @@ The tables below are historical results carried over from the benchmark integrat
 
 | Mode | Model / Method | Source | `R@100` | `R@200` | `R@500` | `R@1000` |
 | :---: | :--- | :--- | ---: | ---: | ---: | ---: |
-| **Mode A** | **`BM25`** (`mode: bm25_retrieval`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.6262 | 0.6629 | 0.6949 | 0.7207 |
-| | | **`lexverse run lecardv2`** | **0.4651** | **0.5656** | **0.6779** | **0.7549** |
+| **Mode A** | **`BM25`** (`mode: bm25_retrieval`, `document_field: fact`, `bm25_tokenizer: lucene_char`, `k1=0.9, b=0.5`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.6262 | 0.6629 | 0.6946 | 0.7207 |
+| | | **`lexverse run lecardv2` (`bm25_backend: pyserini`)** | **0.6255** | **0.6628** | **0.6973** | **0.7236** |
+| | | **`lexverse run lecardv2` (`bm25_backend: numpy`)** | **0.6220** | **0.6615** | **0.6966** | **0.7233** |
+| **Mode A** | **`QLD`** (`mode: bm25_retrieval`, `bm25_backend: pyserini`, `bm25_scoring: qld`, `qld_mu: 1000`, `document_field: fact`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.5984 | 0.6576 | 0.7065 | 0.7424 |
+| | | **`lexverse run lecardv2` (`bm25_backend: pyserini`)** | **0.5930** | **0.6559** | **0.7085** | **0.7477** |
 | **Mode A** | **`CSHaitao/SAILER_zh`** (`mode: encoder_retrieval`) | *JUREX-4E* (EMNLP 2025 Appendix H Table 15) | 0.2834 | 0.4033 | 0.6104 | 0.7568 |
 | | | **`lexverse run lecardv2`** | **0.2822** | **0.4109** | **0.6312** | **0.7848** |
 | **Mode A** | **`hfl/chinese-bert-wwm`** (`mode: encoder_retrieval`) | LeCaRDv2 Paper (SIGIR 2024 Table 2) | 0.1165 | 0.1526 | 0.2184 | 0.2805 |
@@ -228,5 +233,7 @@ The tables below are historical results carried over from the benchmark integrat
 
 ### Implementation & Protocol Notes
 
+- **BM25/QLD Backend & Field Selection (Default: `document_field: fact`, `bm25_tokenizer: lucene_char`, `k1=0.9, b=0.5`)**: Neither the LeCaRDv2 SIGIR 2024 paper nor the upstream GitHub repository documents whether the original BM25/QLD index used `fact` or full judgment text (`qw`). Empirically, indexing `qw` with Jieba word tokens (`k1=1.2, b=0.75`) yields `R@100=0.4599, R@1000=0.7502` on `full_corpus` because court headers and party boilerplate dominate term weights (whereas CCE's `labeled_pool` BM25 baseline uses `qw` + Jieba). Switching to `document_field: fact` with stopword filtering and Lucene single-character CJK tokenization matches LeCaRDv2 Table 2 closely under both backends: the official `bm25_backend: pyserini` (`LuceneSearcher`, with `IndexSearcher.setMaxClauseCount(100000)` for long queries) achieves **`0.6255 / 0.6628 / 0.6973 / 0.7236`** on BM25 (vs. `0.6262 / 0.6629 / 0.6946 / 0.7207`; upstream GitHub README lists `0.6949` for `R@500`) and **`0.5930 / 0.6559 / 0.7085 / 0.7477`** on QLD (`bm25_scoring: qld`, `qld_mu: 1000`, vs. `0.5984 / 0.6576 / 0.7065 / 0.7424`), while the zero-Java `bm25_backend: numpy` default achieves `0.6220 / 0.6615 / 0.6966 / 0.7233` on BM25.
+- **Differences from the Original LeCaRDv2 Paper**: LexVerse evaluates on the original 800 queries (`fact` field), 55,192 candidate documents, and `relevence_gold.trec` labels via `pytrec_eval`, and supports both official Pyserini BM25/QLD (`bm25_backend: pyserini`) and zero-Java NumPy BM25 (`bm25_backend: numpy`, default). It does not bundle the paper's 640-train / 160-test dense fine-tuning pipeline (`luyug/Dense`); zero-shot dense results in Section 5.2 use `document_field: fact` and `max_length: 512`.
 - **Default `max_length: 512` and `document_field: fact` for Encoders**: Full Chinese criminal judgments (`qw`) begin with ~450 tokens of court headers, docket numbers, and defendant biographical records before the case facts (`fact`) appear (median start offset: token 467). Using `document_field: fact` with `max_length: 512` ensures 512-token encoders encode the actual case facts rather than truncating inside the header preamble.
 - **Zero-Gold Query Denominators**: In `label/relevence_gold.trec` (`grade >= 2`), two queries (`qid 77` and `qid 420`) have zero positive documents. `LeCaRDv2BenchmarkVerifier` reports `macro_nonempty` (798 queries) as the primary metric and simultaneously records `macro_all_zero` (800 queries) and `micro` in `summary.json`.
