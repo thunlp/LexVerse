@@ -2,7 +2,7 @@
 
 Judicial adjudication takes different forms depending on the trial stage and the branch of law. In a **first-instance trial**, a judge weighs factual allegations, competing claims, and defense arguments to establish primary liability or guilt. In a **second-instance appellate review**, the judge examines the lower court's findings of fact, statutory citations, and sentencing or civil relief against the appellant's grounds for appeal—deciding whether to affirm or modify the judgment.
 
-**SimuCourt** (introduced in *AgentsCourt: Building Judicial Decision-Making Agents with Court Debate Simulation and Legal Knowledge Augmentation*, [EMNLP 2024 Findings](https://aclanthology.org/2024.findings-emnlp.939/)) benchmarks this judicial decision-making capability across **criminal, civil, and administrative** proceedings at both first-instance and second-instance levels. In LexVerse, `simucourt` evaluates single-turn judicial decision generation across all 419 public cases using the upstream repository's native LLM extraction and scoring pipeline.
+**SimuCourt** (introduced in *AgentsCourt: Building Judicial Decision-Making Agents with Court Debate Simulation and Legal Knowledge Augmentation*, [EMNLP 2024 Findings](https://aclanthology.org/2024.findings-emnlp.549/)) benchmarks this judicial decision-making capability across **criminal, civil, and administrative** proceedings at both first-instance and second-instance levels. In LexVerse, `simucourt` evaluates single-turn judicial decision generation across all 419 public cases using the upstream repository's native LLM extraction and scoring pipeline.
 
 ---
 

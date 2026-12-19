@@ -161,22 +161,22 @@ The tables below report the full **10,000-sample (20 tasks × 500 samples)** zer
 
 | Model | Source | Memorization (`1-1..1-2`) | Understanding (`2-1..2-10`) | Application (`3-1..3-8`) | **Overall Average (20 Tasks)** |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| *GPT-4* | Paper Table 31 | 35.29 | 54.41 | 54.05 | 52.35 |
-| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table 31 | 25.93 | 43.31 | 44.74 | 42.15 |
-| *InternLM-Chat-7B-8K* | Paper Table 31 | 27.93 | 34.19 | 39.60 | 35.73 |
-| **`InternLM-Chat-7B`** | **Paper Table 31** | **27.20** | **31.96** | **39.79** | **34.62** |
+| *GPT-4* | Paper Table 27 | 35.29 | 54.41 | 54.05 | 52.35 |
+| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table 27 | 25.93 | 43.31 | 44.74 | 42.15 |
+| *InternLM-Chat-7B-8K* | Paper Table 27 | 27.93 | 34.19 | 39.60 | 35.73 |
+| **`InternLM-Chat-7B`** | **Paper Table 27** | **27.20** | **31.96** | **39.79** | **34.62** |
 | | **LexVerse (`ed5e35564a`, Full 10,000)** | **27.21** | **32.70** | **39.98** | **35.06** |
-| **`Qwen-7B-Chat`** | **Paper Table 31** | **26.27** | **32.66** | **45.10** | **37.00** |
+| **`Qwen-7B-Chat`** | **Paper Table 27** | **26.27** | **32.66** | **45.10** | **37.00** |
 | | **`lexverse run lawbench` (Full 10,000)** | **29.66** | **36.21** | **49.95** | **41.05** |
 
 ### 4.2 Category Summary (One-Shot, 10,000 Samples)
 
 | Model | Source | Memorization (`1-1..1-2`) | Understanding (`2-1..2-10`) | Application (`3-1..3-8`) | **Overall Average (20 Tasks)** |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| *GPT-4* | Paper (`one_shot`) | 36.00 | 56.48 | 55.01 | 53.85 |
-| *ChatGPT (`gpt-3.5-turbo`)* | Paper (`one_shot`) | 26.67 | 47.12 | 45.73 | 44.52 |
-| *InternLM-Chat-7B-8K* | Paper (`one_shot`) | 27.88 | 34.88 | 42.62 | 37.28 |
-| **`InternLM-Chat-7B`** | **Paper (`one_shot`)** | **26.73** | **33.22** | **42.07** | **36.11** |
+| *GPT-4* | Paper Table 31 | 36.00 | 56.48 | 55.01 | 53.85 |
+| *ChatGPT (`gpt-3.5-turbo`)* | Paper Table 31 | 26.67 | 47.12 | 45.73 | 44.52 |
+| *InternLM-Chat-7B-8K* | Paper Table 31 | 27.88 | 34.88 | 42.62 | 37.28 |
+| **`InternLM-Chat-7B`** | **Paper Table 31** | **26.73** | **33.22** | **42.07** | **36.11** |
 | | **LexVerse (`ed5e35564a`, Full 10,000)** | **26.77** | **34.02** | **42.15** | **36.55** |
 
 ### 4.3 Per-Task Breakdown (20 Tasks × 500 Samples)
