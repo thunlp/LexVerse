@@ -4,8 +4,13 @@ from collections import Counter
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
+import threading
 
 from lexverse.agents.native import NativeRunner
 from lexverse.models.trial.result import EnvironmentResult
@@ -188,6 +193,126 @@ class BM25CorpusIndex:
         return [(rank, int(sub_pids[pos]), float(sub_scores[pos]), "llm_bm25") for rank, pos in enumerate(order, 1)]
 
 
+def _ensure_java_home():
+    if os.environ.get("JAVA_HOME"):
+        return
+    java_bin = shutil.which("java")
+    if java_bin:
+        resolved = Path(java_bin).resolve()
+        if resolved.parent.name == "bin":
+            os.environ["JAVA_HOME"] = str(resolved.parent.parent)
+
+
+class PyseriniCorpusIndex:
+    """Official Pyserini/Lucene BM25 & QLD retriever over LeCaRDv2."""
+
+    _max_clause_lock = threading.Lock()
+    _max_clause_configured = False
+
+    def __init__(self, paths, *, document_field="fact", scoring="bm25", k1=0.9, b=0.5, mu=1000.0, tokenizer="lucene_char"):
+        import jieba
+
+        if scoring not in {"bm25", "qld"}:
+            raise ValueError(f"unsupported Pyserini scoring: {scoring!r}")
+        if tokenizer not in {"jieba", "lucene_char"}:
+            raise ValueError(f"unsupported BM25 tokenizer: {tokenizer!r}")
+        self.paths = paths
+        self.document_field = document_field
+        self.scoring = scoring
+        self.k1, self.b, self.mu = float(k1), float(b), float(mu)
+        self.tokenizer = tokenizer
+        self.stopwords = set(paths["stopwords"].read_text(encoding="utf-8").splitlines())
+        self._jieba = jieba
+        self._lock = threading.Lock()
+        self._searcher = None
+        self._load_or_build()
+
+    def _preprocess(self, text):
+        return " ".join(t for t in self._jieba.cut(text) if t.strip() and t not in self.stopwords)
+
+    def _ensure_corpus_jsonl(self):
+        tok_key = f"tokenized_corpus_{self.document_field}"
+        if tok_key in self.paths and self.paths[tok_key].is_file():
+            return self.paths[tok_key].parent
+        corpus_dir = self.paths["root"] / "baseline" / "corpus" / self.document_field
+        corpus_file = corpus_dir / "documents.jsonl"
+        if corpus_file.is_file():
+            return corpus_dir
+        if "candidate_dir" not in self.paths:
+            raise ValueError("PyseriniCorpusIndex requires tokenized_corpus or candidate_dir")
+        corpus_dir.mkdir(parents=True, exist_ok=True)
+        with corpus_file.open("w", encoding="utf-8") as out:
+            for cpath in sorted(self.paths["candidate_dir"].glob("*.json"), key=lambda p: int(p.stem)):
+                obj = json.loads(cpath.read_text(encoding="utf-8"))
+                doc = {"id": str(identifier(obj["pid"])), "contents": self._preprocess(str(obj.get(self.document_field, "")))}
+                out.write(json.dumps(doc, ensure_ascii=False) + "\n")
+        return corpus_dir
+
+    def _load_or_build(self):
+        _ensure_java_home()
+        pretokenized = self.tokenizer == "jieba"
+        idx_suffix = "pretokenized" if pretokenized else "default"
+        idx_dir = self.paths["root"] / "baseline" / f"pyserini_index_{self.document_field}_{idx_suffix}"
+        if not idx_dir.is_dir() or not list(idx_dir.glob("segments_*")):
+            corpus_dir = self._ensure_corpus_jsonl()
+            idx_dir.mkdir(parents=True, exist_ok=True)
+            cmd = [
+                sys.executable, "-m", "pyserini.index.lucene",
+                "--collection", "JsonCollection",
+                "--input", str(corpus_dir),
+                "--index", str(idx_dir),
+                "--generator", "DefaultLuceneDocumentGenerator",
+                "--threads", str(min(8, os.cpu_count() or 4)),
+            ]
+            if pretokenized:
+                cmd.append("--pretokenized")
+            subprocess.run(cmd, check=True)
+        try:
+            # Import Pyserini before jnius so Pyserini configures the JVM classpath with Anserini's jar.
+            from pyserini.search.lucene import LuceneSearcher
+            import jnius
+        except ImportError as exc:
+            raise ImportError(
+                "Pyserini backend requires `pyserini` (and a JDK 11+/21 runtime). "
+                "Install Pyserini or set `bm25_backend: numpy`."
+            ) from exc
+
+        with self._max_clause_lock:
+            if not self._max_clause_configured:
+                jnius.autoclass("org.apache.lucene.search.IndexSearcher").setMaxClauseCount(100000)
+                PyseriniCorpusIndex._max_clause_configured = True
+
+        self._searcher = LuceneSearcher(str(idx_dir))
+        if pretokenized:
+            self._searcher.set_analyzer(jnius.autoclass("org.apache.lucene.analysis.core.WhitespaceAnalyzer")())
+        if self.scoring == "qld":
+            self._searcher.set_qld(self.mu)
+        else:
+            self._searcher.set_bm25(self.k1, self.b)
+
+    def search(self, query_text, *, top_k=1000, candidate_pids=None, tie_break="pid_asc"):
+        q = self._preprocess(query_text)
+        if not q.strip():
+            if candidate_pids is not None:
+                return sort_scored_candidates(
+                    candidate_pids, [0.0] * len(candidate_pids), tie_break=tie_break,
+                    top_k=min(top_k, len(candidate_pids)), tag=self.scoring,
+                )
+            return []
+        with self._lock:
+            if candidate_pids is not None:
+                k_fetch = max(top_k, len(candidate_pids), 10000)
+                hits = self._searcher.search(q, k=k_fetch)
+                score_map = {identifier(h.docid): float(h.score) for h in hits}
+                pool_scores = [score_map.get(pid, 0.0) for pid in candidate_pids]
+                return sort_scored_candidates(
+                    candidate_pids, pool_scores, tie_break=tie_break,
+                    top_k=min(top_k, len(candidate_pids)), tag=self.scoring,
+                )
+            hits = self._searcher.search(q, k=top_k)
+        return [(rank, identifier(h.docid), float(h.score), self.scoring) for rank, h in enumerate(hits, 1)]
+
+
 def _load_local_encoder(model_cfg):
     import torch
     from transformers import AutoModel, AutoTokenizer
@@ -358,6 +483,25 @@ class LeCaRDv2Environment(NativeRunner):
         self.allowed_pids = set(self.candidate_pids)
         self._submission_cache = self._keller_bm25_cache = self._bm25_index = self._encoder = self._keller = None
 
+    def _build_lexical_index(self):
+        backend = self.bench.get("bm25_backend", "numpy")
+        doc_field = self.bench.get("document_field", "fact")
+        tokenizer = self.bench.get("bm25_tokenizer", "lucene_char")
+        k1 = float(self.bench.get("bm25_k1", 0.9))
+        b = float(self.bench.get("bm25_b", 0.5))
+        scoring = self.bench.get("bm25_scoring", "bm25")
+        mu = float(self.bench.get("qld_mu", 1000.0))
+        if backend == "pyserini":
+            return PyseriniCorpusIndex(
+                self.paths, document_field=doc_field, scoring=scoring,
+                k1=k1, b=b, mu=mu, tokenizer=tokenizer,
+            )
+        if scoring != "bm25":
+            raise ValueError("LeCaRDv2 bm25_scoring='qld' requires bm25_backend='pyserini'")
+        return BM25CorpusIndex(
+            self.paths, document_field=doc_field, k1=k1, b=b, tokenizer=tokenizer,
+        )
+
     async def prepare(self, context=None):
         self.provider = getattr(self, "connections", {}).get("default", self.provider)
         del context
@@ -378,11 +522,7 @@ class LeCaRDv2Environment(NativeRunner):
                 if self._keller_bm25_cache is None:
                     self._keller_bm25_cache = json.loads(self.paths["keller_bm25"].read_text(encoding="utf-8"))
             elif self._bm25_index is None:
-                self._bm25_index = BM25CorpusIndex(
-                    self.paths, document_field=self.bench.get("document_field", "fact"),
-                    k1=float(self.bench.get("bm25_k1", 0.9)), b=float(self.bench.get("bm25_b", 0.5)),
-                    tokenizer=self.bench.get("bm25_tokenizer", "lucene_char"),
-                )
+                self._bm25_index = self._build_lexical_index()
 
     def _write_result(self, work_dir, qid, ranked, *, answer=None, extra_meta=None, extra_state=None, dialog_history=None):
         trec_path = work_dir / "ranking.trec"
@@ -430,13 +570,10 @@ class LeCaRDv2Environment(NativeRunner):
                 )
             else:
                 if self._bm25_index is None:
-                    self._bm25_index = BM25CorpusIndex(
-                        self.paths, document_field=self.bench.get("document_field", "fact"),
-                        k1=float(self.bench.get("bm25_k1", 0.9)), b=float(self.bench.get("bm25_b", 0.5)),
-                        tokenizer=self.bench.get("bm25_tokenizer", "lucene_char"),
-                    )
+                    self._bm25_index = self._build_lexical_index()
+                tag = self.bench.get("bm25_scoring", "bm25")
                 ranked = [
-                    (r, p, s, "bm25")
+                    (r, p, s, tag)
                     for r, p, s, _ in self._bm25_index.search(fact, top_k=self.top_k, candidate_pids=pool_pids, tie_break=self.tie_break)
                 ]
             return self._write_result(work_dir, qid, ranked)
