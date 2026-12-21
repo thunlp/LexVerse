@@ -874,7 +874,7 @@ class GeminiCli(BaseInstalledAgent):
                 environment,
                 command=(
                     "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; "
-                    f"gemini --yolo {resume_flag}{extra_flags}--model={run_model} "
+                    f"gemini --yolo {resume_flag}{extra_flags}$([ -d /inputs ] && echo '--include-directories /inputs ')--model={run_model} "
                     f"--prompt={escaped_instruction} "
                     f"2>&1 </dev/null | stdbuf -oL tee /logs/agent/gemini-cli.txt"
                 ),

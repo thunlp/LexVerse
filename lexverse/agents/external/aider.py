@@ -191,6 +191,29 @@ class Aider(BaseInstalledAgent):
                     instruction_text += f"- {s.name}: stdio command `{s.command} {' '.join(s.args)}`\n"
                 else:
                     instruction_text += f"- {s.name}: {s.transport} url `{s.url}`\n"
+
+        # When running with --auto-test --test-cmd (e.g. a Python runner script in /workspace),
+        # explain the edit -> auto-test -> reflect loop so the model knows how to inspect inputs
+        # and produce binary/office artifacts via the runner script.
+        auto_test_enabled = bool(self._resolved_cli_flags.get("auto_test"))
+        test_cmd = self._resolved_cli_flags.get("test_cmd")
+        runner_script = None
+        if auto_test_enabled and isinstance(test_cmd, str) and "/workspace/" in test_cmd:
+            for tok in shlex.split(test_cmd):
+                if tok.startswith("/workspace/") and tok.endswith(".py"):
+                    runner_script = tok
+                    break
+        if auto_test_enabled and runner_script:
+            instruction_text += (
+                "\n\nExecution Harness Note (Aider auto-test loop):\n"
+                f"- You are editing `{runner_script}` in Aider's whole-file edit format.\n"
+                f"- Every time you update `{runner_script}`, the harness automatically executes `{test_cmd}`.\n"
+                "- If the script exits with a non-zero exit code, its stdout/stderr is returned to you in the next turn for reflection (up to 3 reflection turns).\n"
+                "- Recommended workflow:\n"
+                "  1. In Turn 1, write Python code into `" + runner_script + "` to inspect `/inputs/` (e.g. read `.docx`/`.xlsx` files using `python-docx`/`openpyxl` or `zipfile`/`xml`), read any needed skills/knowledge, print the extracted text clearly to stdout, and call `sys.exit(1)` so the printed output is fed back to you.\n"
+                "  2. Once you see the real extracted facts in the test output, rewrite `" + runner_script + "` to build and save the final required deliverable(s), verify them, and exit with code 0.\n"
+                "- Never fabricate facts before reading `/inputs/`; always return the complete updated `" + runner_script + "` using Aider's file block format.\n"
+            )
         escaped_instruction = shlex.quote(instruction_text)
 
         # Determine provider and API key from model name
@@ -223,21 +246,33 @@ class Aider(BaseInstalledAgent):
         extra_flags = (cli_flags + " ") if cli_flags else ""
         restore_flag = "--restore-chat-history " if self._resume else ""
 
+        prep_runner = ""
+        runner_arg = ""
+        if runner_script:
+            q_runner = shlex.quote(runner_script)
+            prep_runner = (
+                f"mkdir -p /workspace && "
+                f"if [ ! -f {q_runner} ]; then printf '#!/usr/bin/env python3\\nraise SystemExit(1)\\n' > {q_runner}; fi; "
+            )
+            runner_arg = f"{q_runner} "
+
         await self.exec_as_agent(
             environment,
             command=(
                 'if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; fi; '
+                f"{prep_runner}"
                 "cat > /tmp/aider-model-settings.yml <<EOF\n"
                 f"- name: {model}\n"
                 "  use_temperature: false\n"
                 f"- name: {self.model_name}\n"
                 "  use_temperature: false\n"
                 "EOF\n"
-                "aider --yes "
+                "aider --yes --no-pretty "
                 "--model-settings-file=/tmp/aider-model-settings.yml "
                 "--chat-history-file=/logs/agent/aider.chat.history.md "
                 f"{restore_flag}{extra_flags}--model={model} "
                 f"--message={escaped_instruction} "
+                f"{runner_arg}"
                 f"2>&1 | stdbuf -oL tee /logs/agent/aider.txt"
             ),
             env=env,
