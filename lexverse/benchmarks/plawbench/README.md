@@ -148,10 +148,10 @@ The table below compares the scores obtained directly by running `python -m lexv
 
 ## 5. Capability Comparison (`deepseek-v4.1-flash`)
 
-`deepseek-v4.1-flash` (`temperature: 0`, `max_tokens: 8192` for generation and `16384` for the judge, thinking disabled) is both the tested model and the judge across all 280 public items (250 case-analysis, 18 consultation, and 12 drafting items). Vanilla runs allow 8 model calls, 16 tool calls, and 600 seconds per trial, without the built-in file tools. Vanilla + capability adds the LexVerse knowledge tools (`lexverse resources download indexes`) across all tasks.
+`deepseek-v4.1-flash` (`temperature: 0`, `max_tokens: 8192` for generation and `16384` for the judge, thinking disabled) is both the tested model and the judge across all 280 public items (250 case-analysis, 18 consultation, and 12 drafting items). Vanilla runs use the structured task instructions, allowing 8 model calls, 16 tool calls, and 600 seconds per trial, without the built-in file tools. Vanilla + capability adds the LexVerse knowledge tools (`lexverse resources download indexes`) across all tasks.
 
 | Scenario | Overall | Case analysis | Consultation | Drafting |
 | :--- | ---: | ---: | ---: | ---: |
 | Static | 64.70 | 69.30 | 66.10 | 58.68 |
-| Vanilla w/o capability | 66.79 | 70.29 | 67.96 | 62.11 |
-| Vanilla + capability | 67.52 | 75.19 | 64.51 | 62.87 |
+| Vanilla w/o capability | 66.11 | 71.47 | 64.91 | 61.93 |
+| Vanilla + capability | 72.73 | 79.40 | 71.83 | 66.96 |

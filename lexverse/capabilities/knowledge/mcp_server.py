@@ -74,27 +74,18 @@ def create_knowledge_server(indexes_manifest: Path, cache_dir: Path | None = Non
     default_top_k = next(iter(retriever.indexes.values())).config.top_k if retriever.indexes else 8
     mcp = FastMCP("lexverse-knowledge", lifespan=lifespan)
 
-    @mcp.tool(
-        name="search_knowledge",
-        description="检索法律知识库：法条、法规、案例、法律概念、问答和文书模板。 "
-                    "Search the task's allowed legal knowledge sources and return ranked evidence snippets with citation_ids. "
-                    "Omit source_ids to search every source, or restrict the search to some of: "
-                    + ", ".join(retriever.source_names())
-                    + ". A category such as legal_laws or legal_cases selects all of its sources. "
-                    "Use it to verify an uncertain legal rule, article, or exception before answering: legal_laws for "
-                    "provisions, legal_concepts for definitions, legal_cases for precedent or genuinely similar facts, "
-                    "legal_qa for explanatory questions, and legal_templates for document structure. "
-                    "Begin with a focused query and top_k=3. Check every disputed option and applicable exception, "
-                    "not only the first matching clause. Put only facts supplied by the task into queries; do not import "
-                    "facts from distractors or assume masked facts. When the task gives a relevant date, check the "
-                    "applicable law version. When the task is confined to a supplied passage, use that passage as the "
-                    "evidence. Retrieved cases and answers are evidence to assess, not replacements for the task's facts.",
+    source_choices = sorted(set(retriever.source_names()) | {k for k in retriever.aliases if k.startswith("legal_")})
+    source_ids_desc = (
+        "限定知识来源，可选标识为："
+        + "、".join(source_choices)
+        + "。选择类别时搜索该类别下的来源；省略时搜索全部已配置来源。"
     )
+
     def search_knowledge(
-        query: Annotated[str, Field(min_length=1, max_length=3000)],
-        top_k: Annotated[int, Field(ge=1, le=20)] = default_top_k,
+        query: Annotated[str, Field(min_length=1, max_length=3000, description="要查询的问题或关键词。")],
+        top_k: Annotated[int, Field(ge=1, le=20, description="返回条数。")] = default_top_k,
         source_ids: list[str] | None = None,
-        filters: KnowledgeFilters | None = None,
+        filters: Annotated[KnowledgeFilters | None, Field(description="按支持的元数据字段筛选。")] = None,
     ) -> str:
         try:
             results = retriever.search(
@@ -110,16 +101,23 @@ def create_knowledge_server(indexes_manifest: Path, cache_dir: Path | None = Non
         return json.dumps([{key: hit[key] for key in MODEL_FIELDS if hit.get(key) not in (None, "")}
                            for hit in results], ensure_ascii=False)
 
+    search_knowledge.__annotations__["source_ids"] = Annotated[list[str] | None, Field(description=source_ids_desc)]
+    mcp.tool(
+        name="search_knowledge",
+        description=(
+            "检索已配置的法律知识源，返回按相关性排序的证据片段及 citation_id。"
+            "需要阅读命中材料的原文时，将 citation_id 传给 fetch_knowledge。"
+        ),
+    )(search_knowledge)
+
     @mcp.tool(
         name="fetch_knowledge",
-        description="获取检索命中的法律证据原文。 "
-                    "Fetch the full text of a legal knowledge chunk by its citation_id (`knowledge:<index_hash>:<chunk_id>`), "
-                    "for example the original text of a relevant search hit.",
+        description="依据检索返回的 citation_id 获取命中材料的原文，支持分页读取。",
     )
     def fetch_knowledge(
-        citation_id: str,
-        offset: Annotated[int, Field(ge=0)] = 0,
-        limit: Annotated[int, Field(ge=1, le=8000)] = 4000,
+        citation_id: Annotated[str, Field(description="检索结果返回的材料标识，使用返回值原样传入。")],
+        offset: Annotated[int, Field(ge=0, description="从原文的第几个字符开始读取，从 0 起计。")] = 0,
+        limit: Annotated[int, Field(ge=1, le=8000, description="本次最多读取的字符数。")] = 4000,
     ) -> str:
         result = retriever.fetch(citation_id=citation_id, offset=offset, limit=limit)
         return json.dumps(result, ensure_ascii=False)

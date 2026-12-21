@@ -281,16 +281,59 @@ def generation_models(config, benchmark, tasks):
 
 AGENT_INSTRUCTIONS = Path(__file__).parent / 'agent_instructions.md'
 
+# Task-level knowledge retrieval switch per capability plan Section 1.1.
+# Tasks marked False must NOT register knowledge retrieval tools (search_knowledge / fetch_knowledge).
+KNOWLEDGE_DISABLED_TASKS: dict[str, frozenset[str]] = {
+    'lawbench': frozenset({
+        '2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7', '2-8', '2-9', '2-10', '3-7',
+    }),
+}
+
+
+_TASK_SECTION_RE = None
+
+
+def _parse_task_instruction_sections(text: str) -> tuple[str, str]:
+    global _TASK_SECTION_RE
+    if _TASK_SECTION_RE is None:
+        import re
+        _TASK_SECTION_RE = re.compile(r'(?m)^2\.\s*处理要求\s*\n(.*?)\n3\.\s*输出要求\s*\n(.*)$', re.DOTALL)
+    match = _TASK_SECTION_RE.search(text.strip())
+    return (match.group(1).strip(), match.group(2).strip()) if match else (text.strip(), '')
+
 
 def agent_instructions(plugin, task_type):
-    """Answer instructions for agents running a benchmark task: the shared file plus the
-    benchmark's `agent_instructions/<task_type>.md`, if any. Static runs keep the native prompts."""
+    """Build structured 【任务指引】 from shared common requirements and task-level processing/output sections."""
+    common = AGENT_INSTRUCTIONS.read_text(encoding='utf-8').strip() if AGENT_INSTRUCTIONS.is_file() else ''
     task_file = Path(sys.modules[type(plugin).__module__].__file__).parent / 'agent_instructions' / f'{task_type}.md'
-    parts = [path.read_text(encoding='utf-8').strip() for path in (AGENT_INSTRUCTIONS, task_file) if path.is_file()]
-    return '\n\n'.join(part for part in parts if part) or None
+    if not task_file.is_file():
+        if plugin.name in {'lawbench', 'plawbench'}:
+            raise ConfigError(f"Missing required task instruction file for {plugin.name}:{task_type}: {task_file}")
+        return f"1. 共用要求\n{common}" if common else None
+    proc, out = _parse_task_instruction_sections(task_file.read_text(encoding='utf-8'))
+    if not proc or not out:
+        raise ConfigError(f"Task instruction file must define '2. 处理要求' and '3. 输出要求': {task_file}")
+    blocks = []
+    if common:
+        blocks.append(f"1. 共用要求\n{common}")
+    blocks.append(f"2. 处理要求\n{proc}")
+    blocks.append(f"3. 输出要求\n{out}")
+    return "\n\n".join(blocks)
 
 
-def agent_spec(config, run, *, messages=None, template=None, instructions=None):
+def _task_resource_selection(config, plugin_name: str, task_type: str):
+    selection = config.resources.model_copy(deep=True)
+    if task_type in KNOWLEDGE_DISABLED_TASKS.get(plugin_name, frozenset()):
+        selection.knowledge = []
+        selection.mcp_servers = [
+            srv for srv in selection.mcp_servers
+            if srv.name != 'lexverse_knowledge'
+            and not any(t in {'search_knowledge', 'fetch_knowledge'} for t in (srv.allowed_tools or []))
+        ]
+    return selection
+
+
+def agent_spec(config, run, *, messages=None, template=None, instructions=None, plugin_name=None, task_type=None):
     from lexverse.agents.base import AgentExecutionSpec
 
     environment = config.raw.get('environment', {})
@@ -300,8 +343,10 @@ def agent_spec(config, run, *, messages=None, template=None, instructions=None):
         if environment.get(source) is not None
     }
 
+    selection = (_task_resource_selection(config, plugin_name, task_type)
+                 if plugin_name and task_type else config.resources.model_copy(deep=True))
     return AgentExecutionSpec(run_dir=run, thread_id=run.name, messages=messages or [],
-        model=config.models.default, selection=config.resources.model_copy(deep=True),
+        model=config.models.default, selection=selection,
         retrieval=config.retrieval.model_copy(deep=True), limits=config.limits.model_copy(deep=True),
         interactive=False, mode="benchmark", environment=environment.get("type", "docker"),
         network_mode="public", allowed_hosts=[],
@@ -320,7 +365,8 @@ async def prepare_capabilities(config, plugin, bundle, manifest, root, *, resume
 
     for kind in dict.fromkeys(task.source.task_type for task in bundle.tasks):
         template = root / ".internal/capabilities" / kind
-        spec = agent_spec(config, template, instructions=agent_instructions(plugin, kind))
+        spec = agent_spec(config, template, instructions=agent_instructions(plugin, kind),
+                          plugin_name=plugin.name, task_type=kind)
         protected = [path.resolve().parent for path in dataset.values()]
         if hasattr(plugin, "upstream"):
             protected.extend([plugin.upstream.pristine_dir, plugin.upstream.cache_dir])
@@ -373,7 +419,8 @@ async def execute_agent(trial, config, plugin, runtime, resource_root, work, pro
     template = resource_root / '.internal/capabilities' / trial.task.source.task_type
     messages = list(trial.task.input.messages or [{'role': 'user', 'content': trial.task.input.prompt}])
     spec = agent_spec(config, run, messages=messages, template=template,
-                      instructions=agent_instructions(plugin, trial.task.source.task_type))
+                      instructions=agent_instructions(plugin, trial.task.source.task_type),
+                      plugin_name=plugin.name, task_type=trial.task.source.task_type)
 
     try:
         result = await run_worker(spec, config.agent, template=template, task_id=trial.task.id,
@@ -398,7 +445,18 @@ async def execute_agent(trial, config, plugin, runtime, resource_root, work, pro
             raise TrialTimeoutError(msg)
         raise TrialError(msg)
 
-    messages.append({'role': 'assistant', 'content': result['answer']})
+    raw_answer = result['answer']
+    submitted_answer = raw_answer
+    postprocess_record = None
+    if plugin.name == 'lawbench' and isinstance(raw_answer, str):
+        from lexverse.benchmarks.lawbench.postprocess import postprocess_answer
+        postprocess_record = postprocess_answer(
+            trial.task.source.task_type, raw_answer, origin_prompt=trial.task.input.prompt or ''
+        )
+        submitted_answer = postprocess_record['submitted_answer']
+        atomic_write_json(trial.directory / '.internal/postprocess.json', postprocess_record)
+
+    messages.append({'role': 'assistant', 'content': raw_answer})
 
     trace_ref = result['trace_ref']
     # Vanilla writes a LexVerse event trace; external agents may only have a trajectory.
@@ -408,9 +466,12 @@ async def execute_agent(trial, config, plugin, runtime, resource_root, work, pro
     trace = {'agent': config.agent, 'resource_hash': result['resource_hash']}
     if artifacts:
         trace['trace_ref'] = trace_ref
-    return EnvironmentResult(status='completed', answer=result['answer'], messages=messages,
-        dialog_history=[{'actor': trial.task.participants[0].id, 'content': result['answer']}],
-        final_state={'data': {'usage': result['usage']}},
+    final_data = {'usage': result['usage']}
+    if postprocess_record is not None:
+        final_data['postprocess'] = postprocess_record
+    return EnvironmentResult(status='completed', answer=submitted_answer, messages=messages,
+        dialog_history=[{'actor': trial.task.participants[0].id, 'content': submitted_answer}],
+        final_state={'data': final_data},
         artifacts=artifacts, trace=[trace])
 
 
