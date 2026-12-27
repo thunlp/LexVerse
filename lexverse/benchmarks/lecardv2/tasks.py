@@ -167,8 +167,17 @@ def validate_benchmark(bench):
     elif mode in {"bm25_retrieval", "encoder_retrieval"}:
         if "submission_path" in bench or "prompt_template" in bench or "custom_prompt" in bench:
             raise ValueError(f"LeCaRDv2 {mode} mode does not accept submission_path or prompt_template")
-        if bench.get("document_field", "fact" if mode == "encoder_retrieval" else "qw") not in {"fact", "qw"}:
+        if bench.get("document_field", "fact") not in {"fact", "qw"}:
             raise ValueError("LeCaRDv2 benchmark.document_field must be 'fact' or 'qw'")
+        if mode == "bm25_retrieval":
+            if bench.get("bm25_tokenizer", "lucene_char") not in {"jieba", "lucene_char"}:
+                raise ValueError("LeCaRDv2 benchmark.bm25_tokenizer must be 'jieba' or 'lucene_char'")
+            if bench.get("bm25_backend", "numpy") not in {"numpy", "pyserini"}:
+                raise ValueError("LeCaRDv2 benchmark.bm25_backend must be 'numpy' or 'pyserini'")
+            if bench.get("bm25_scoring", "bm25") not in {"bm25", "qld"}:
+                raise ValueError("LeCaRDv2 benchmark.bm25_scoring must be 'bm25' or 'qld'")
+            if bench.get("bm25_scoring", "bm25") == "qld" and bench.get("bm25_backend", "numpy") != "pyserini":
+                raise ValueError("LeCaRDv2 benchmark.bm25_scoring='qld' requires benchmark.bm25_backend='pyserini'")
         if mode == "encoder_retrieval":
             if bench.get("pooling", "cls") not in {"cls", "mean"}:
                 raise ValueError("LeCaRDv2 benchmark.pooling must be 'cls' or 'mean'")
@@ -188,8 +197,16 @@ def validate_benchmark(bench):
                 raise ValueError("LeCaRDv2 prompt_template='custom' requires benchmark.custom_prompt containing '{fact}'")
         elif template not in PROMPT_TEMPLATES:
             raise ValueError(f"unknown LeCaRDv2 prompt_template {template!r}")
-        if bench.get("document_field", "qw") not in {"qw", "fact"}:
+        if bench.get("document_field", "fact") not in {"qw", "fact"}:
             raise ValueError("LeCaRDv2 benchmark.document_field must be 'qw' or 'fact'")
+        if bench.get("bm25_tokenizer", "lucene_char") not in {"jieba", "lucene_char"}:
+            raise ValueError("LeCaRDv2 benchmark.bm25_tokenizer must be 'jieba' or 'lucene_char'")
+        if bench.get("bm25_backend", "numpy") not in {"numpy", "pyserini"}:
+            raise ValueError("LeCaRDv2 benchmark.bm25_backend must be 'numpy' or 'pyserini'")
+        if bench.get("bm25_scoring", "bm25") not in {"bm25", "qld"}:
+            raise ValueError("LeCaRDv2 benchmark.bm25_scoring must be 'bm25' or 'qld'")
+        if bench.get("bm25_scoring", "bm25") == "qld" and bench.get("bm25_backend", "numpy") != "pyserini":
+            raise ValueError("LeCaRDv2 benchmark.bm25_scoring='qld' requires benchmark.bm25_backend='pyserini'")
 
 
 def load_candidate_pids(paths):

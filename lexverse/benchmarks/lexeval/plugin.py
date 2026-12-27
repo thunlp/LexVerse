@@ -28,7 +28,14 @@ class LexEvalPlugin(BenchmarkPlugin):
         loader = LexEvalLoader(offline=True)
         paths = {kind: loader.task_file(kind) for kind in task_types}
         if config.benchmark.get("few_shot_path"):
-            paths["few_shot"] = Path(config.benchmark["few_shot_path"])
+            fs_path = Path(config.benchmark["few_shot_path"])
+            if fs_path.is_dir():
+                for kind in task_types:
+                    resolved = loader.resolve_few_shot_file(kind, fs_path)
+                    if resolved is not None:
+                        paths[f"few_shot:{kind}"] = resolved
+            else:
+                paths["few_shot"] = fs_path
         return paths
 
     def create_verifier(self, config=None):

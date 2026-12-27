@@ -5,6 +5,10 @@ benchmark:
   name: lecardv2
   mode: bm25_retrieval
   candidate_scope: full_corpus
+  document_field: fact
+  bm25_tokenizer: lucene_char
+  bm25_k1: 0.9
+  bm25_b: 0.5
   split: all
   top_k: 1000
   cutoffs:
