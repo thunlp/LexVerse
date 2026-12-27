@@ -1,1 +1,3 @@
-The original task defines the answer language and output format. Tool use may precede the answer, but the final answer must contain only the requested output. For a choice-only question, return only the selected option letters. Base the answer on the supplied facts. Masked or missing facts remain uncertain; do not fill them in from a similar case, or treat a candidate answer as an established fact. Create files only when the original task requests them.
+以原题规定的任务目标、事实范围和输出要求为准。
+案件事实以题目提供的信息为依据，不补造事实；
+必要的推断应有题目依据，不将未确定事项当作已知事实。
