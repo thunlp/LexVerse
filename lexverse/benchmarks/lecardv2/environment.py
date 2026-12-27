@@ -301,10 +301,12 @@ class PyseriniCorpusIndex:
             return []
         with self._lock:
             if candidate_pids is not None:
-                k_fetch = max(top_k, len(candidate_pids), 10000)
-                hits = self._searcher.search(q, k=k_fetch)
+                hits = self._searcher.search(q, k=self._searcher.num_docs)
                 score_map = {identifier(h.docid): float(h.score) for h in hits}
-                pool_scores = [score_map.get(pid, 0.0) for pid in candidate_pids]
+                # Pyserini can return non-positive scores even for matching documents.
+                lowest = min(score_map.values(), default=1.0)
+                missing = 0.0 if lowest > 0 else lowest - 1.0
+                pool_scores = [score_map.get(pid, missing) for pid in candidate_pids]
                 return sort_scored_candidates(
                     candidate_pids, pool_scores, tie_break=tie_break,
                     top_k=min(top_k, len(candidate_pids)), tag=self.scoring,
@@ -517,6 +519,8 @@ class LeCaRDv2Environment(NativeRunner):
         elif self.mode in {"bm25_retrieval", "llm_query_rewrite"}:
             if (
                 self.mode == "bm25_retrieval" and self.scope == "keller_pool"
+                and self.bench.get("bm25_backend", "numpy") == "numpy"
+                and self.bench.get("bm25_scoring", "bm25") == "bm25"
                 and "keller_bm25" in self.paths and not self.bench.get("recompute_bm25", False)
             ):
                 if self._keller_bm25_cache is None:
