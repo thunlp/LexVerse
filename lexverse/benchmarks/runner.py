@@ -325,11 +325,6 @@ def _task_resource_selection(config, plugin_name: str, task_type: str):
     selection = config.resources.model_copy(deep=True)
     if task_type in KNOWLEDGE_DISABLED_TASKS.get(plugin_name, frozenset()):
         selection.knowledge = []
-        selection.mcp_servers = [
-            srv for srv in selection.mcp_servers
-            if srv.name != 'lexverse_knowledge'
-            and not any(t in {'search_knowledge', 'fetch_knowledge'} for t in (srv.allowed_tools or []))
-        ]
     return selection
 
 
@@ -446,16 +441,6 @@ async def execute_agent(trial, config, plugin, runtime, resource_root, work, pro
         raise TrialError(msg)
 
     raw_answer = result['answer']
-    submitted_answer = raw_answer
-    postprocess_record = None
-    if plugin.name == 'lawbench' and isinstance(raw_answer, str):
-        from lexverse.benchmarks.lawbench.postprocess import postprocess_answer
-        postprocess_record = postprocess_answer(
-            trial.task.source.task_type, raw_answer, origin_prompt=trial.task.input.prompt or ''
-        )
-        submitted_answer = postprocess_record['submitted_answer']
-        atomic_write_json(trial.directory / '.internal/postprocess.json', postprocess_record)
-
     messages.append({'role': 'assistant', 'content': raw_answer})
 
     trace_ref = result['trace_ref']
@@ -466,12 +451,9 @@ async def execute_agent(trial, config, plugin, runtime, resource_root, work, pro
     trace = {'agent': config.agent, 'resource_hash': result['resource_hash']}
     if artifacts:
         trace['trace_ref'] = trace_ref
-    final_data = {'usage': result['usage']}
-    if postprocess_record is not None:
-        final_data['postprocess'] = postprocess_record
-    return EnvironmentResult(status='completed', answer=submitted_answer, messages=messages,
-        dialog_history=[{'actor': trial.task.participants[0].id, 'content': submitted_answer}],
-        final_state={'data': final_data},
+    return EnvironmentResult(status='completed', answer=raw_answer, messages=messages,
+        dialog_history=[{'actor': trial.task.participants[0].id, 'content': raw_answer}],
+        final_state={'data': {'usage': result['usage']}},
         artifacts=artifacts, trace=[trace])
 
 
@@ -500,6 +482,15 @@ async def execute_trial(trial: Trial, config, plugin, runtime, resource_root, pr
         raise TrialTimeoutError("environment returned timeout")
     if result.status != "completed":
         raise TrialError(f"environment returned {result.status}")
+    submitted_answer = result.answer
+    if plugin.name == 'lawbench' and isinstance(result.answer, str):
+        from lexverse.benchmarks.lawbench.postprocess import postprocess_answer
+        record = postprocess_answer(
+            task.source.task_type, result.answer, origin_prompt=task.input.prompt or ''
+        )
+        submitted_answer = record['submitted_answer']
+        atomic_write_json(trial.directory / '.internal/postprocess.json', record)
+
     data = result.model_dump(mode='json')
     artifacts = {key: str((Path(path) if Path(path).is_absolute() else work / path).resolve())
                  for key, path in data['artifacts'].items()}
@@ -521,7 +512,7 @@ async def execute_trial(trial: Trial, config, plugin, runtime, resource_root, pr
 
     return {'id': trial.task.id, 'task': trial.task.source.task_type or plugin.name,
             'sample_id': trial.task.source.sample_id, 'source': trial.task.source.model_dump(mode='json'),
-            'benchmark': plugin.name, 'status': result.status, 'answer': result.answer,
+            'benchmark': plugin.name, 'status': result.status, 'answer': submitted_answer,
             'trajectory_ref': str(trial.directory / 'trajectory.json'),
             'artifacts': artifacts,
             'execution_artifact_hashes': {name: _file_hash(Path(path)) for name, path in artifacts.items()},

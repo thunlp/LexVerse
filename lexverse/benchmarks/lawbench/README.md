@@ -205,10 +205,10 @@ The tables below report the full **10,000-sample (20 tasks × 500 samples)** zer
 
 ## 5. Capability Comparison (`deepseek-v4.1-flash`)
 
-`deepseek-v4.1-flash` (`temperature: 0`, `max_tokens: 4096`, thinking disabled) is evaluated on all 10,000 items across the 20 tasks (500 items per task, zero-shot). Vanilla runs use the structured task instructions and deterministic post-processing, allowing 8 model calls, 16 tool calls, and 300 seconds per trial, without the built-in file tools. Vanilla + capability adds the LexVerse knowledge tools (`lexverse resources download indexes`) on retrieval-enabled tasks (`1-1`, `1-2`, `3-1`–`3-6`, `3-8`).
+`deepseek-v4.1-flash` (`temperature: 0`, `max_tokens: 4096`, thinking disabled) is evaluated on all 10,000 items across the 20 tasks (500 items per task, zero-shot). All three configurations apply the same deterministic, task-specific post-processing before scoring with the original LawBench metrics. Vanilla runs use the structured task instructions, allowing 8 model calls, 16 tool calls, and 300 seconds per trial, without the built-in file tools. Vanilla + capability adds the LexVerse knowledge tools (`lexverse resources download indexes`) on retrieval-enabled tasks (`1-1`, `1-2`, `3-1`–`3-6`, `3-8`).
 
 | Scenario | Overall | Δ vs Static |
 | :--- | ---: | ---: |
-| Static | 62.33 | +0.00 |
-| Vanilla w/o capability | 63.89 | +1.56 |
-| Vanilla + capability | 66.27 | +3.93 |
+| Static | 62.74 | +0.00 |
+| Vanilla w/o capability | 63.89 | +1.15 |
+| Vanilla + capability | 66.27 | +3.53 |
