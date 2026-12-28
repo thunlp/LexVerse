@@ -54,7 +54,12 @@ class AntigravityCli(BaseInstalledAgent):
     """
     The antigravity-cli agent uses Google's Antigravity CLI tool to solve tasks.
     """
-    MODEL_CONNECTION = ModelConnectionSpec()
+    MODEL_CONNECTION = ModelConnectionSpec(
+        provider="google",
+        api_key_envs=("GEMINI_API_KEY",),
+        base_url_envs=("GOOGLE_GEMINI_BASE_URL",),
+        strip_api_version=True,
+    )
     SUPPORTS_SKILLS = True
     MCP_TRANSPORTS = frozenset({"stdio", "sse", "streamable-http"})
     SUPPORTS_MCP_ENV = True
@@ -671,6 +676,95 @@ class AntigravityCli(BaseInstalledAgent):
 
         return uncached * input_rate + cached * cache_read_rate + output * output_rate
 
+    def _convert_agy_transcript_to_atif(self, path: Path) -> Trajectory | None:
+        records = []
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and "step_index" in rec and "type" in rec:
+                records.append(rec)
+        if not records:
+            return None
+
+        steps: list[Step] = []
+        step_id = 1
+        total_in = total_out = total_cache = 0
+        default_model: str | None = None
+        i = 0
+        while i < len(records):
+            rec = records[i]
+            rtype = rec.get("type")
+            ts = rec.get("created_at")
+            if rtype == "USER_INPUT":
+                steps.append(Step(step_id=step_id, timestamp=ts, source="user", message=str(rec.get("content") or "")))
+                step_id += 1
+                i += 1
+            elif rtype == "PLANNER_RESPONSE":
+                model_name = rec.get("model") or self.model_name
+                if default_model is None and model_name:
+                    default_model = model_name
+                in_tok = int(rec.get("input_tokens") or 0)
+                out_tok = int(rec.get("output_tokens") or 0)
+                cache_tok = int(rec.get("cache_read_tokens") or 0)
+                total_in += in_tok
+                total_out += out_tok
+                total_cache += cache_tok
+                raw_tcs = rec.get("tool_calls") or []
+                tool_calls: list[ToolCall] = []
+                for idx_tc, tc in enumerate(raw_tcs):
+                    tool_calls.append(
+                        ToolCall(
+                            tool_call_id=tc.get("id") or f"call_{rec.get('step_index', step_id)}_{idx_tc}",
+                            function_name=tc.get("name", ""),
+                            arguments=tc.get("args") if isinstance(tc.get("args"), dict) else {"raw": tc.get("args")},
+                        )
+                    )
+                obs_results: list[ObservationResult] = []
+                j = i + 1
+                tc_cursor = 0
+                while j < len(records) and records[j].get("type") not in {"USER_INPUT", "PLANNER_RESPONSE"}:
+                    obs_rec = records[j]
+                    cid = tool_calls[tc_cursor].tool_call_id if tc_cursor < len(tool_calls) else None
+                    tc_cursor += 1
+                    obs_results.append(ObservationResult(source_call_id=cid, content=str(obs_rec.get("content") or "")))
+                    j += 1
+                steps.append(
+                    Step(
+                        step_id=step_id,
+                        timestamp=ts,
+                        source="agent",
+                        model_name=model_name,
+                        message=str(rec.get("content") or ""),
+                        tool_calls=tool_calls or None,
+                        observation=Observation(results=obs_results) if obs_results else None,
+                        metrics=Metrics(prompt_tokens=in_tok, completion_tokens=out_tok, cached_tokens=cache_tok),
+                    )
+                )
+                step_id += 1
+                i = j
+            else:
+                i += 1
+
+        if not steps:
+            return None
+        return Trajectory(
+            schema_version="ATIF-v1.6",
+            session_id=path.parent.name,
+            agent=Agent(name=AgentName.ANTIGRAVITY_CLI.value, version=self.version() or "unknown", model_name=default_model),
+            steps=steps,
+            final_metrics=FinalMetrics(
+                total_prompt_tokens=total_in,
+                total_completion_tokens=total_out,
+                total_cached_tokens=total_cache,
+                total_steps=len(steps),
+            ),
+        )
+
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:
         gemini_path: Path | None = None
@@ -684,6 +778,21 @@ class AntigravityCli(BaseInstalledAgent):
                 break
 
         if gemini_path is None:
+            return
+
+        agy_atif = self._convert_agy_transcript_to_atif(gemini_path)
+        if agy_atif is not None:
+            fm = agy_atif.final_metrics
+            if fm:
+                context.n_input_tokens = fm.total_prompt_tokens or 0
+                context.n_output_tokens = fm.total_completion_tokens or 0
+                context.n_cache_tokens = fm.total_cached_tokens or 0
+                context.cost_usd = self._compute_cost_from_pricing(
+                    context.n_input_tokens, context.n_output_tokens, context.n_cache_tokens
+                )
+            (self.logs_dir / "trajectory.json").write_text(
+                json.dumps(agy_atif.to_json_dict(), indent=2), encoding="utf-8"
+            )
             return
 
         gemini_trajectory = self._load_gemini_session(gemini_path)
@@ -724,7 +833,30 @@ class AntigravityCli(BaseInstalledAgent):
             self.logger.debug(f"Error converting Gemini trajectory to ATIF: {e}")
 
     def _build_register_skills_command(self) -> str | None:
-        return self._link_skills_command('$HOME/.agy/antigravity-cli/skills')
+        # Modern agy reads skills from ~/.gemini/config/skills.json (or .agents/skills).
+        if not self.skills_dir:
+            return None
+        skills_cfg = json.dumps({"entries": [{"path": self.skills_dir}]}, indent=2)
+        return (
+            f"{self._link_skills_command('$HOME/.agy/antigravity-cli/skills')} && "
+            f"mkdir -p ~/.gemini/config && printf %s {shlex.quote(skills_cfg)} > ~/.gemini/config/skills.json"
+        )
+
+    def _build_mcp_config_command(self) -> str | None:
+        if not self.mcp_servers:
+            return None
+        servers: dict[str, Any] = {}
+        for server in self.mcp_servers:
+            if server.transport == "stdio":
+                servers[server.name] = {
+                    "command": server.command,
+                    "args": server.args,
+                    "env": dict(server.env) if server.env else {"PYTHONPATH": "/lexverse-repo"},
+                }
+            else:
+                servers[server.name] = {"url": server.url}
+        payload = json.dumps({"mcpServers": servers}, indent=2)
+        return f"mkdir -p ~/.gemini/config && printf %s {shlex.quote(payload)} > ~/.gemini/config/mcp_config.json"
 
     def _build_settings_config(
         self, model: str | None = None
@@ -820,21 +952,27 @@ class AntigravityCli(BaseInstalledAgent):
         if skills_command:
             await self.exec_as_agent(environment, command=skills_command, env=env)
 
+        mcp_command = self._build_mcp_config_command()
+        if mcp_command:
+            await self.exec_as_agent(environment, command=mcp_command, env=env)
+
         settings_command, model_alias = self._build_settings_command(model)
         if settings_command:
             await self.exec_as_agent(environment, command=settings_command, env=env)
 
         cli_flags = self.build_cli_flags()
         extra_flags = (cli_flags + " ") if cli_flags else ""
-        # The agy Go CLI selects its model from the --model flag; the ~/.agy
-        # settings.json written above is read only by the legacy CLI, so pass
-        # the model explicitly or the run silently uses agy's default.
+        # The agy Go CLI selects its model from the --model flag; when using a
+        # GEMINI_API_KEY (and optional GOOGLE_GEMINI_BASE_URL) without OAuth,
+        # pass --settings '{"modelProvider":"gemini"}' so agy skips browser login.
         model_flag = f"--model {shlex.quote(model)} " if model else ""
+        use_api_key = bool(env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY")) and not self._seeded_token
+        provider_flag = "--settings '{\"modelProvider\":\"gemini\"}' " if use_api_key else ""
         try:
             await self.exec_as_agent(
                 environment,
                 command=(
-                    f"$HOME/.local/bin/agy --dangerously-skip-permissions {model_flag}{extra_flags}--prompt={escaped_instruction} "
+                    f"$HOME/.local/bin/agy --dangerously-skip-permissions {provider_flag}{model_flag}{extra_flags}$([ -d /inputs ] && echo '--add-dir /inputs ')--prompt={escaped_instruction} "
                     f"2>&1 </dev/null | stdbuf -oL tee /logs/agent/antigravity-cli.txt"
                 ),
                 env=env,
@@ -844,10 +982,13 @@ class AntigravityCli(BaseInstalledAgent):
                 await self.exec_as_agent(
                     environment,
                     command=(
+                        "src=$(find ~/.gemini/antigravity-cli/brain -type f -name 'transcript_full.jsonl' "
+                        "-printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -n1 | awk '{print $2}'); "
+                        'if [ -z "$src" ]; then '
                         "src=$(find ~/.agy/antigravity-cli/tmp -type f "
                         "\\( -name 'session-*.jsonl' -o -name 'session-*.json' \\) "
-                        "-printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -n1 "
-                        "| awk '{print $2}'); "
+                        "-printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -n1 | awk '{print $2}'); "
+                        "fi; "
                         'if [ -n "$src" ]; then '
                         'cp "$src" "/logs/agent/antigravity-cli.trajectory.${src##*.}"; '
                         "fi"

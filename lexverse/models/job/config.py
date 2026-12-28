@@ -16,15 +16,15 @@ class AgentSelection(BaseModel):
     @model_validator(mode="after")
     def validate_kwargs(self):
         allowed = {"pi": {"model_api"}, "deerflow": {"config_path", "use_responses_api"},
-                   "openhands": {"reasoning_effort"}}.get(self.name, set())
+                   "openhands": {"reasoning_effort"}, "aider": {"auto_test", "test_cmd"}}.get(self.name, set())
         if set(self.kwargs) - allowed:
             raise ValueError(f"Unsupported Job Agent arguments for {self.name}: {sorted(set(self.kwargs) - allowed)}")
         if "model_api" in self.kwargs and self.kwargs["model_api"] not in ("openai-completions", "openai-responses"):
             raise ValueError("model_api must be openai-completions or openai-responses")
         for key, value in self.kwargs.items():
-            if key == "use_responses_api":
+            if key in {"use_responses_api", "auto_test"}:
                 if not isinstance(value, bool):
-                    raise ValueError("use_responses_api must be a boolean")
+                    raise ValueError(f"{key} must be a boolean")
                 continue
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{key} must be a nonempty string")
